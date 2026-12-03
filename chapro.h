@@ -446,6 +446,7 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 #define _op       2
 #define _nn       3
 #define _nw       4
+#define _iir_idx  31
 
 // ciir integer variable indices
 

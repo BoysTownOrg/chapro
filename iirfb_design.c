@@ -495,35 +495,42 @@ adjust_gain(float *z, float *p, float *g, int *d, double *cf, double fs, int nb,
 	#endif
 	G = NULL; h = NULL;  H = NULL; x = NULL; y = NULL;   //Added WEA
 	while ( (nt > 128) && (y == NULL) ) { //added WEA
+#ifdef CHA_VERBOSE
 		printf("iirfb_design: adjust_gain: allocating memory for nt = %i\n", nt);
+#endif
 	
 		//original in CHAPRO
 		int any_fail = 0;
-		H = (float *) calloc((nt + 2) * nb, sizeof(float));  if (H==NULL) { any_fail=1; printf("iirfb_design: adjust_gain: failed to allocate H\n"); }
+		H = (float *) calloc((nt + 2) * nb, sizeof(float));  if (H==NULL) { any_fail=1; }
 		if (!any_fail) {		
-			h = (float *) calloc((nt + 2) * nb, sizeof(float));  if (h==NULL) { any_fail=1; printf("iirfb_design: adjust_gain: failed to allocate h\n"); }
+			h = (float *) calloc((nt + 2) * nb, sizeof(float));  if (h==NULL) { any_fail=1; }
 			if (!any_fail) {
-				G = (double *) calloc(nb, sizeof(double));           if (G==NULL) { any_fail=1; printf("iirfb_design: adjust_gain: failed to allocate G\n"); }
+				G = (double *) calloc(nb, sizeof(double));           if (G==NULL) { any_fail=1; }
 				if (!any_fail) {
-					x = (float *) calloc(nt, sizeof(float));             if (x==NULL) { any_fail=1; printf("iirfb_design: adjust_gain: failed to allocate x\n"); }
+					x = (float *) calloc(nt, sizeof(float));             if (x==NULL) { any_fail=1; }
 					if (!any_fail) {
-						y = (float *) calloc(nt * nb, sizeof(float));        if (y==NULL) { any_fail=1; printf("iirfb_design: adjust_gain: failed to allocate y\n"); }
+						y = (float *) calloc(nt * nb, sizeof(float));        if (y==NULL) { any_fail=1; }
 					}
 				}
 			}
 		}
 		
-		//Added WEA (Creare) August 2021.  Test if memory was allcoated
+		//Added WEA (Creare) August 2021.  Test if memory was allocated
 		if (any_fail == 1) {
+#ifdef CHA_VERBOSE
 			printf("iirfb_design: adjust_gain: memory allocation failed.  Reducing nt...\n");
+#endif
 			
-			//de-allocate
+			//de-allocate and clear pointers to avoid double-free
 			free(y); free(x); free(G); free(h); free(H);
+			G = NULL; h = NULL; H = NULL; x = NULL; y = NULL;
 				
 			//reduce size of nt in preparation for trying again
 			nt = nt / 2;
 		} else {
+#ifdef CHA_VERBOSE
 			printf("iirfb_design: adjust_gain: memory successfully allocated for nt = %i\n", nt);
+#endif
 		}
 	} // end of while() loop that was added by WEA (Creare) August 2021
 	
@@ -560,7 +567,7 @@ adjust_gain(float *z, float *p, float *g, int *d, double *cf, double fs, int nb,
 	    }
 
 	} else {   // Added by WEA (Creare) August 2021
-		printf("iirfb_design: adjust_gain: *** ERROR *** out of memory!  returning without adjusting gains.");
+		fprintf(stderr, "iirfb_design: adjust_gain: *** ERROR *** out of memory!  returning without adjusting gains.\n");
 	}  // End Added Added by WEA (Creare) August 2021
 
     free(H);

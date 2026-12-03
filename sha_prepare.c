@@ -49,8 +49,10 @@ cha_sha_prepare(CHA_PTR cp, CHA_SHA *sha)
     Lmax = sha->Lmax;
     Lckp = sha->Lckp;
     Lekp = sha->Lekp;
+#ifdef CHA_VERBOSE
     printf("SHA parameters: nw=%d hbw=%d ", nw, hbw);
     printf("Gmax=%.0f Lmax=%.0f Lckp=%.0f Lekp=%.0f\n", Gmax, Lmax, Lckp, Lekp);
+#endif
     if (cs <= 0) {
         return (1);
     }

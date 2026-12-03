@@ -112,6 +112,7 @@ cha_iirfb_prepare(CHA_PTR cp, float *z, float *p, float *g, int *d, int nc, int 
     // save IIR-filterbank coefficients
     nn = iir_filterbank(cp, z, p, g, d, nc, nz, sr);
     CHA_IVAR[_nn] = nn;
+    CHA_IVAR[_iir_idx] = 0;
     cha_allocate(cp, nc * nn, sizeof(float), _yd);
     // allocate input & chunk buffers
     cha_allocate(cp, nc * cs, sizeof(float), _xx);

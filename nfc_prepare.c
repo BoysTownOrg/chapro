@@ -68,8 +68,10 @@ cha_nfc_prepare(CHA_PTR cp, CHA_NFC *nfc)
     sr = nfc->sr;
     lbf = nfc->lbf;
     ubf = nfc->ubf;
+#ifdef CHA_VERBOSE
     printf("NFC parameters: nw=%d lbf=%.0f ubf=%.0f nm=%d\n",
         nw, lbf, ubf, nm);
+#endif
     if (cs <= 0) {
         return (1);
     }

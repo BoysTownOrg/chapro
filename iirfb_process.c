@@ -52,7 +52,7 @@ FUNC(void)
 cha_iirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
 {
     float   *bb, *xx, *yk, *yd, *bk, *zk, *zz;
-    int     dk, i, k, m, nc, nn, nz, op, ncoef, nhist, *dd;
+    int     dk, i, k, m, w, r, idx0, nc, nn, nz, op, ncoef, nhist, *dd;
 
     bb = (float *) cp[_bb];
     dd = (int *) cp[_dd];
@@ -62,6 +62,7 @@ cha_iirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
     nc = CHA_IVAR[_nc];
     op = CHA_IVAR[_op];
     nn = CHA_IVAR[_nn];
+    idx0 = CHA_IVAR[_iir_idx];
     nz = op - 1;
     nhist = 2 * nz;
     ncoef = 5 * (nz / 2);
@@ -72,14 +73,26 @@ cha_iirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
         bk = bb + k * ncoef;
         zk = zz + k * nhist;
         filter_sos(xx, yk, cs, bk, zk, nz / 2);
-        /* delay */
-        m = k * nn;
-        dk = dd[k];
-        for (i = 0; i < cs; i++) {
-            fmove(yd + m + 1, yd + m, dk);
-            yd[m] = yk[i];
-            yk[i] = yd[m + dk];
+        /* delay via circular buffer */
+        if (nn > 0) {
+            m = k * nn;
+            dk = dd[k];
+            w = idx0;
+            for (i = 0; i < cs; i++) {
+                yd[m + w] = yk[i];
+                r = w - dk;
+                if (r < 0) {
+                    r += nn;
+                }
+                yk[i] = yd[m + r];
+                if (++w >= nn) {
+                    w = 0;
+                }
+            }
         }
+    }
+    if (nn > 0) {
+        CHA_IVAR[_iir_idx] = (idx0 + cs) % nn;
     }
 }
 

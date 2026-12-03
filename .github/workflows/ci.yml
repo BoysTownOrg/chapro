@@ -37,3 +37,20 @@ jobs:
 
     - name: Run Python binding self-test
       run: python python/chapro.py
+
+  sanitizers:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout CHAPRO
+      uses: actions/checkout@v4
+
+    - name: Configure CMake with ASan + UBSan
+      run: cmake -B build-san -DBUILD_TESTING=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g"
+
+    - name: Build CHAPRO with sanitizers
+      run: cmake --build build-san
+
+    - name: Run CTest under ASan + UBSan
+      working-directory: ${{ github.workspace }}/build-san
+      run: ctest --output-on-failure
