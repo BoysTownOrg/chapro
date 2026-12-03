@@ -12,42 +12,40 @@ cha_afc_input(CHA_PTR cp, float *x, float *y, int cs)
 {
     float ye, yy, mmu, dif, dm, xx, ee, uu, ef, uf, cfc, sum, pwr;
     int i, ih, ij, is, id, j, jp1, k, nfc, puc, iqm = 0;
-    static float *rng0, *rng1, *rng2, *rng3;
-    static float *efbp, *sfbp, *wfrp, *ffrp, *qm;
-    static float mu, rho, eps, alf, fbm;
-    static int rhd, rsz, mask, afl, wfl, pfl, fbl, nqm, hdel, pup, *iqmp; 
+    float *rng0, *rng1, *rng2, *rng3;
+    float *efbp, *sfbp, *wfrp, *ffrp, *qm;
+    float mu, rho, eps, alf, fbm;
+    int rhd, rsz, mask, afl, wfl, pfl, fbl, nqm, hdel, pup, *iqmp;
 
     if (CHA_IVAR[_mxl] == 0) { // if no AFC, do nothing
         return;
     }
-    if (CHA_IVAR[_in1] == 0) {
-        iqmp = (int *)   cp[_iqmp];
-        qm   = (float *) cp[_qm];
-        efbp = (float *) cp[_efbp];
-        sfbp = (float *) cp[_sfbp];
-        wfrp = (float *) cp[_wfrp];
-        ffrp = (float *) cp[_ffrp];
-        rng0 = (float *) cp[_rng0];
-        rng3 = (float *) cp[_rng3];
-        rng2 = (float *) cp[_rng2];
-        rng1 = (float *) cp[_rng1];
-        mu   = (float) CHA_DVAR[_mu];
-        rho  = (float) CHA_DVAR[_rho];
-        eps  = (float) CHA_DVAR[_eps];
-        alf  = (float) CHA_DVAR[_alf];
-        fbm  = (float) CHA_DVAR[_fbm];
-        rsz  = CHA_IVAR[_rsz];
-        afl  = CHA_IVAR[_afl];
-        wfl  = CHA_IVAR[_wfl];
-        pfl  = CHA_IVAR[_pfl];
-        fbl  = CHA_IVAR[_fbl];
-        nqm  = CHA_IVAR[_nqm];
-        hdel = CHA_IVAR[_hdel];
-        pup  = CHA_IVAR[_pup];
-        if (pfl <= 0) rng1 = rng0; // bypass rng1
-        if (wfl <= 0) rng2 = rng1; // bypass rng2
-        mask = rsz - 1;
-    }
+    iqmp = (int *)   cp[_iqmp];
+    qm   = (float *) cp[_qm];
+    efbp = (float *) cp[_efbp];
+    sfbp = (float *) cp[_sfbp];
+    wfrp = (float *) cp[_wfrp];
+    ffrp = (float *) cp[_ffrp];
+    rng0 = (float *) cp[_rng0];
+    rng3 = (float *) cp[_rng3];
+    rng2 = (float *) cp[_rng2];
+    rng1 = (float *) cp[_rng1];
+    mu   = (float) CHA_DVAR[_mu];
+    rho  = (float) CHA_DVAR[_rho];
+    eps  = (float) CHA_DVAR[_eps];
+    alf  = (float) CHA_DVAR[_alf];
+    fbm  = (float) CHA_DVAR[_fbm];
+    rsz  = CHA_IVAR[_rsz];
+    afl  = CHA_IVAR[_afl];
+    wfl  = CHA_IVAR[_wfl];
+    pfl  = CHA_IVAR[_pfl];
+    fbl  = CHA_IVAR[_fbl];
+    nqm  = CHA_IVAR[_nqm];
+    hdel = CHA_IVAR[_hdel];
+    pup  = CHA_IVAR[_pup];
+    if (pfl <= 0) rng1 = rng0; // bypass rng1
+    if (wfl <= 0) rng2 = rng1; // bypass rng2
+    mask = rsz - 1;
     // ss -> rng0
     // uu -> rng1
     // uf -> rng2
@@ -55,7 +53,13 @@ cha_afc_input(CHA_PTR cp, float *x, float *y, int cs)
     rhd = CHA_IVAR[_rhd];
     puc = CHA_IVAR[_puc];
     pwr = (float) CHA_DVAR[_pwr];
-    if (nqm) iqm = iqmp[0];
+    if (nqm) {
+        iqm = iqmp[0];
+        if ((iqm + cs) > nqm) {
+            nqm = 0;
+            CHA_IVAR[_nqm] = 0;
+        }
+    }
     // loop over chunk
     for (i = 0; i < cs; i++) {
         //------------------------------------
@@ -160,7 +164,7 @@ cha_afc_input(CHA_PTR cp, float *x, float *y, int cs)
     CHA_DVAR[_pwr] = pwr;
     if (nqm) {
         iqmp[0] = iqm;
-        if ((iqm + cs) > nqm) nqm = 0;
+        if ((iqm + cs) > nqm) CHA_IVAR[_nqm] = 0;
     }
 }
 
@@ -168,19 +172,16 @@ FUNC(void)
 cha_afc_output(CHA_PTR cp, float *x, int cs)
 {
     int i, j, rhd, rtl;
-    static float *rng0;
-    static int rsz, mask;
+    float *rng0;
+    int rsz, mask;
 
     if (CHA_IVAR[_mxl] == 0) { // if no AFC, do nothing
         return;
     }
-    if (CHA_IVAR[_in1] == 0) {
-        rng0 = (float *) cp[_rng0];
-        rsz = CHA_IVAR[_rsz];
-        mask = rsz - 1;
-        CHA_IVAR[_in1] = CHA_IVAR[_in2];
-    }
+    rng0 = (float *) cp[_rng0];
     rsz = CHA_IVAR[_rsz];
+    mask = rsz - 1;
+    CHA_IVAR[_in1] = CHA_IVAR[_in2];
     rtl = CHA_IVAR[_rtl];
     // copy chunk to ring buffer
     rhd = rtl;

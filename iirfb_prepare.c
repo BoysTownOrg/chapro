@@ -68,6 +68,7 @@ iir_filterbank(CHA_PTR cp, float *z, float *p, float *g, int *d, int nc, int nz,
     float *bb, *cc, *zz, *pp;
     int i, op, mxd, *dd;
 
+    (void)sr;
     // copy IIR coefficients
     bb = (float *) cp[_bb];
     dd = (int *) cp[_dd];

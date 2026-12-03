@@ -48,7 +48,7 @@ cha_ciirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
 {
     float   *br, *zr, *bkr, *zkr;
     float   *ydr, *ydi, *yk;
-    int      i, ir, ii, d, m, k, n, nc, ns, op, no, *dn;
+    int      i, ir, ii, d, m, k, w, r, idx0, nc, ns, op, no, *dn;
 
     dn = (int *) cp[_dn];
     nc = CHA_IVAR[_nc];
@@ -57,36 +57,43 @@ cha_ciirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
     if (no <= 0) {
         no = GTFO;
     }
+    idx0 = CHA_IVAR[_ciir_idx];
     ydr = (float *) cp[_ydr];
     ydi = ydr + ns * nc;
     op = no + 1;
     br = (float *) cp[_br];
     zr = (float *) cp[_zr];
     /* loop over filterbank channel */
-    #pragma omp parallel for private(i, ir, ii, d, m, n, yk, bkr, zkr)
+    #pragma omp parallel for private(i, ir, ii, d, m, w, r, yk, bkr, zkr)
     for (k = 0; k < nc; k++) {
         yk = y + k * cs * 2;
         bkr = br + k * op * 4;
         zkr = zr + k * op * 4;
         filter_tf(x, yk, cs, bkr, zkr, op);
-        for (i = 0; i < cs; i++) {
-            ir = i * 2;
-            ii = ir + 1;
-            /* peak shift */
-            if (dn) {
-                d = dn[k];
-                m = k * ns;
-                n = m + d;
-                if (d > 0) {
-                    fmove(ydr + m + 1, ydr + m, d);
-                    fmove(ydi + m + 1, ydi + m, d);
+        if (dn && ns > 0) {
+            d = dn[k];
+            m = k * ns;
+            w = idx0;
+            for (i = 0; i < cs; i++) {
+                ir = i * 2;
+                ii = ir + 1;
+                /* peak shift via circular buffer */
+                ydr[m + w] = yk[ir];
+                ydi[m + w] = yk[ii];
+                r = w - d;
+                if (r < 0) {
+                    r += ns;
                 }
-                ydr[m] = yk[ir];
-                ydi[m] = yk[ii];
-                yk[ir] = ydr[n];
-                yk[ii] = ydi[n];
+                yk[ir] = ydr[m + r];
+                yk[ii] = ydi[m + r];
+                if (++w >= ns) {
+                    w = 0;
+                }
             }
         }
+    }
+    if (dn && ns > 0) {
+        CHA_IVAR[_ciir_idx] = (idx0 + cs) % ns;
     }
 }
 

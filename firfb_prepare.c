@@ -88,6 +88,7 @@ fir_transform_lc(float *bb, float *hh, int nc, int nw, int cs)
     float *hk;
     int k, ns, nt;
 
+    (void)cs;
     nt = nw * 2;
     ns = nt + 2;
     for (k = 0; k < nc; k++) {

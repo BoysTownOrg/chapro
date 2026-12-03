@@ -6,7 +6,7 @@ extern "C"
 #ifndef CHAPRO_H
 #define CHAPRO_H
 
-#ifdef WIN32
+#if defined(WIN32) || defined(_WIN32)
 #include <io.h>
 #include <Windows.h>
 #endif
@@ -44,7 +44,7 @@ typedef unsigned long  uint32_t;
 #define M_SQRT2         1.41421356237309504880 
 #endif
 
-#ifndef WIN32
+#if !defined(WIN32) && !defined(_WIN32)
 #define _hypot          hypot
 #define _strdup         strdup
 #define __inline        inline
@@ -52,6 +52,7 @@ typedef unsigned long  uint32_t;
 
 #if defined(_MSC_VER) && (_MSC_VER < 1800)
 #define fmin(x,y)       (((x)<(y))?(x):(y))
+#define log2(x)         (logf(x)/M_LN2)
 #endif
 #define fmove(x,y,n)    memmove(x,y,(n)*sizeof(float))
 #define fcopy(x,y,n)    memcpy(x,y,(n)*sizeof(float))
@@ -61,10 +62,6 @@ typedef unsigned long  uint32_t;
 
 #ifndef ARDUINO
 #define round(x) ((int)floorf((float)(x) + 0.5f))
-#endif
-
-#ifndef log2
-#define log2(x)         (logf(x)/M_LN2)
 #endif
 
 #define db1(x)          (logf(x)*4.342944819032518f) //   db1(x)=(log(x)*10/log(10))
@@ -454,6 +451,7 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 
 #define _ns       2
 #define _ciir_no  27
+#define _ciir_idx 29
 
 //----------------------------------------
 
@@ -463,6 +461,7 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 #define _nw       4
 #define _ds       5
 #define _icmp_cnt 28
+#define _icmp_idx 30
 
 //----------------------------------------
 

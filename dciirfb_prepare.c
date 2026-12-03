@@ -93,6 +93,7 @@ filterbank_prepare(CHA_PTR cp, float *z, float *p, float *g, int *d,
     CHA_DVAR[_fs] = sr / 1000;
     CHA_IVAR[_nc] = nc;
     CHA_IVAR[_ciir_no] = no;
+    CHA_IVAR[_ciir_idx] = 0;
 }
 
 /***********************************************************/

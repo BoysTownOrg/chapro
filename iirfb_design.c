@@ -26,6 +26,7 @@ bilinear_pole(float *p, double *ap, double wp)
 {
     double aa, bb, c1, c2, c3, p1, p2;
 
+    (void)wp;
     aa = 2 * ap[0]; 
     bb = ap[0] * ap[0] + ap[1] * ap[1]; 
     c1 = 1 - aa + bb;
@@ -82,6 +83,7 @@ pole2zp(float *z, float *p, float *g, double *ap, int np, double *wn, int ft)
     float  p1[4], p2[4], z1[4];
     int j, m = 4;
 
+    (void)np;
     if ((ft == 0) || (ft == 1)) {
         u0 = tan(M_PI * wn[0] / 2);
         pp[0] = ap[0] * u0;

@@ -1,10 +1,15 @@
 /* version.h */
 
-#define VER     "CHAPro version 0.43, 6-Oct-21"
-#define NOTICE	"Copyright 2005-2021 Boys Town National Research Hospital"
+#define VER     "CHAPro version 0.44, 3-Dec-26"
+#define NOTICE	"Copyright 2005-2026 Boys Town National Research Hospital"
 #define RIGHTS	"Non-profit redistribution permitted."
 
 /**************************** change log **********************************
+0.44 - 3-Dec-26
+> Modernized CMake build, Python bindings (GammatoneICMP & WDRC), and CI (Linux/macOS/Windows)
+> Fixed icmp divisor allocation, chunk-boundary phase continuity, and AFC re-entrancy
+> Converted ciirfb/dciirfb/icmp delay lines to O(1) circular ring buffers
+> Added standalone dependency-free verification suites (icmp_demo, chapro_suite)
 0.43 - 6-Oct-21
 > Changed value of _hdel in chapro.h to avoid overwriting _in2
 0.42 - 28-Jun-21

@@ -1,10 +1,14 @@
 LIBRARY chapro
-EXPORTS cha_version
+EXPORTS
 cha_allocate
 cha_cleanup
+cha_chunk_size
 cha_data_gen
 cha_data_load
 cha_data_save
+cha_state_save
+cha_state_copy
+cha_state_free
 cha_scale
 cha_fft_cr
 cha_fft_rc
@@ -39,3 +43,7 @@ cha_iirfb_design
 cha_iirfb_prepare
 cha_iirfb_analyze
 cha_iirfb_synthesize
+cha_nfc_prepare
+cha_nfc_process
+cha_sha_prepare
+cha_sha_process

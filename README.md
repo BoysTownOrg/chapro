@@ -41,14 +41,14 @@ The objective of this library is to provide a clear, modular reference implement
 
 ### Quick Start (CMake — No External Dependencies Required)
 
-The core `chapro` library (static and shared), the standalone gammatone + instantaneous compression example (`icmp_demo`), and the Python bindings build directly with CMake on Linux and macOS:
+The core `chapro` library (static and shared), the standalone verification examples (`icmp_demo` and `chapro_suite`), and the Python bindings build directly with CMake on Linux, macOS, and Windows:
 
 ```bash
 git clone https://github.com/BoysTownOrg/chapro.git
 cd chapro
 cmake -B build -DBUILD_TESTING=ON
-cmake --build build
-(cd build && ctest --output-on-failure)
+cmake --build build --config Release
+(cd build && ctest --output-on-failure -C Release)
 ```
 
 ### Python Bindings
@@ -60,7 +60,7 @@ pip install -r python/requirements.txt
 python3 python/chapro.py
 ```
 
-`python/chapro.py` provides `GammatoneICMP` for processing NumPy arrays through the complex gammatone filterbank (`ciirfb` / `dciirfb`) and instantaneous compressor (`icmp`).
+`python/chapro.py` provides `GammatoneICMP` (complex gammatone `ciirfb` / `dciirfb` + instantaneous compression `icmp`) and `WDRC` (real `iirfb` / `firfb` + multi-channel `agc`) for processing NumPy arrays directly.
 
 ### Full Test Suite (Optional `sigpro` and `arsc` Dependencies)
 
@@ -78,6 +78,7 @@ The API is described in the User Manual at [chapro.pdf](https://github.com/BoysT
 ## Examples & Tests
 
 - `examples/icmp_demo.c` — standalone gammatone filterbank (`ciirfb` & `dciirfb`) + instantaneous compression (`icmp`) demo & verification test (no external dependencies)
+- `examples/chapro_suite.c` — standalone verification tests for `firfb`/`iirfb` + `agc`, dual-instance binaural `afc` re-entrancy, `nfc`, and `sha` (no external dependencies)
 - `tst_cifa` / `tst_cifio` / `tst_cifsc` — complex IIR gammatone filterbank analysis, I/O, and instantaneous compression (`ciirfb` + `icmp`)
 - `tst_cffa` / `tst_cffio` / `tst_cffsc` — complex FIR filterbank analysis, I/O, and instantaneous compression (`cfirfb` + `icmp`)
 - `tst_ffa` / `tst_ffio` / `tst_ffsc` — real FIR filterbank analysis, I/O, and AGC processing

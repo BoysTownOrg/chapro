@@ -176,6 +176,7 @@ cha_icmp_prepare(CHA_PTR cp, CHA_CLS *cls, double sr, double lr, int ds)
     CHA_IVAR[_ds] = ds;
     CHA_IVAR[_nc] = cls->nc;
     CHA_IVAR[_icmp_cnt] = 0;
+    CHA_IVAR[_icmp_idx] = 0;
     compr_ds_expand(cp, cls, sr, cls->nc, ds);
     compr_levl_config(cp, cls, lr);
     compr_gain_config(cp, cls);

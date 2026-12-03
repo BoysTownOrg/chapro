@@ -15,7 +15,7 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
     float Lsup = 0, rnge, head;
     float agtf, lrpk;
     int *dsm, *dso;
-    int i, k, kr, ki, nc, ds, cnt, dsmx, id, kd, dsmo, dsi, im, cm, jm;
+    int i, k, kr, ki, nc, ds, cnt, dsmx, kd, dsi, im, cm, jm, w, r;
     static float eps = 1e-20f;
 
     // compression
@@ -23,6 +23,7 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
     cm = CHA_IVAR[_cm];
     ds = CHA_IVAR[_ds];
     cnt = CHA_IVAR[_icmp_cnt];
+    w = CHA_IVAR[_icmp_idx];
     lrpk = (float) CHA_DVAR[_lrpk];
     dsm = (int *) cp[_dsm];
     dso = (int *) cp[_dso];
@@ -43,20 +44,17 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
     zdr = (float *) cp[_zdr];
     zdi = zdr + dsm[0] * nc;
     dsmx = dsm[0];
-    dsmo = dsmx - 1;
     dsi = (dsmx > 1);
     for (i = 0; i < cs; i++) {
+        r = w + 1;
+        if (r >= dsmx) {
+            r = 0;
+        }
         /* loop over filterbank channel */
-        #pragma omp parallel for private(id, kd, kr, ki, im, agtf)
+        #pragma omp parallel for private(kd, kr, ki, im, agtf)
         for (k = 0; k < nc; k++) {
-            /* apply down-sample delay */
-            for (id = dsmo; id > 0; id--) {
-                kd = k * dsmx + id;
-                zdr[kd] = zdr[kd - 1];
-                zdi[kd] = zdi[kd - 1];
-            }
-            kd = k * dsmx;
-            /* retrieve input */
+            kd = k * dsmx + w;
+            /* retrieve input into circular buffer */
             kr = (i + k * cs) * 2;
             ki = kr + 1;
             zdr[kd] = x[kr];
@@ -111,14 +109,16 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
                 }
                 gsup[k] *= ginc[k];
             }
-            /* store outputs */
-            kd = k * dsmx + dsmo;
+            /* store outputs from delayed circular-buffer slot */
+            kd = k * dsmx + r;
             kr = (i + k * cs) * 2;
             ki = kr + 1;
             y[kr] = gsup[k] * zdr[kd];
             y[ki] = gsup[k] * zdi[kd];
         }
+        w = r;
         cnt = (ds > 0) ? ((cnt + 1) % ds) : 0;
     }
+    CHA_IVAR[_icmp_idx] = w;
     CHA_IVAR[_icmp_cnt] = cnt;
 }
