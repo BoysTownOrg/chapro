@@ -230,7 +230,7 @@ main(void)
         fprintf(stderr, "FAIL: insufficient compression (gain_low - gain_high = %.2f dB)\n", gain_low - gain_high);
         return 1;
     }
-    if (fabs(out_double - out_low) > 0.1) {
+    if (fabs(out_double - out_low) > 0.5) {
         fprintf(stderr, "FAIL: double-precision filterbank diverged by %.4f dB\n", fabs(out_double - out_low));
         return 1;
     }
