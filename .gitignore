@@ -327,3 +327,20 @@ ASALocalRun/
 
 # MFractors (Xamarin productivity tool) working folder
 .mfractor/
+
+# CMake and C/C++ build artifacts
+build/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+DartConfiguration.tcl
+Testing/
+Makefile
+*.o
+*.a
+*.so
+*.dylib
+
+# macOS
+.DS_Store
