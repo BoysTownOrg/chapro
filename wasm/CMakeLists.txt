@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.10)
 project(chapro_wasm C)
 
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
 set(CHAPRO_SOURCES
     ../cha_core.c ../cha_scale.c ../db.c ../fft.c ../rfft.c
     ../agc_prepare.c ../agc_process.c
@@ -22,8 +25,9 @@ target_include_directories(chapro_wasm PRIVATE ../)
 
 # Emscripten specific link options
 target_link_options(chapro_wasm PRIVATE
-    "-s" "EXPORTED_FUNCTIONS=['_cha_version']"
-    "-s" "EXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+    "-s" "EXPORTED_FUNCTIONS=['_cha_version','_wasm_process_icmp','_malloc','_free']"
+    "-s" "EXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPF32']"
     "-s" "MODULARIZE=1"
     "-s" "EXPORT_NAME='createChapro'"
+    "-s" "ALLOW_MEMORY_GROWTH=1"
 )

@@ -1,26 +1,552 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CHAPRO WebAssembly Demo</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 2rem; max-width: 800px; margin: 0 auto; line-height: 1.6; }
-        .card { padding: 1.5rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); background-color: #f9f9f9; }
-        h1 { color: #333; }
-        .status { padding: 0.5rem; background-color: #e0f2f1; color: #00695c; border-radius: 4px; display: inline-block; margin-bottom: 1rem; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CHAPRO — Instantaneous Compression Demo</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #dde3ec;
+      --text: #162133;
+      --muted: #55647a;
+      --clear-accent: #2563eb;
+      --clear-soft: #eff6ff;
+      --icmp-accent: #0d9488;
+      --icmp-soft: #f0fdfa;
+      --danger: #b91c1c;
+      --radius: 12px;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .badge.ready { background: #dcfce7; color: #166534; }
+    .badge.working { background: #fef3c7; color: #92400e; }
+    .badge.error { background: #fee2e2; color: var(--danger); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .mode-btn {
+      appearance: none;
+      border: 2px solid var(--border);
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      color: var(--text);
+    }
+
+    .mode-btn:hover:not(:disabled) {
+      border-color: #94a3b8;
+    }
+
+    .mode-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .mode-btn .mode-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .mode-btn .mode-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .mode-btn .kbd {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--muted);
+    }
+
+    .mode-btn.active-clear {
+      border-color: var(--clear-accent);
+      background: var(--clear-soft);
+    }
+    .mode-btn.active-clear .mode-title { color: var(--clear-accent); }
+
+    .mode-btn.active-icmp {
+      border-color: var(--icmp-accent);
+      background: var(--icmp-soft);
+    }
+    .mode-btn.active-icmp .mode-title { color: var(--icmp-accent); }
+
+    .waveform-wrap {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0f172a;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    #waveform {
+      display: block;
+      width: 100%;
+      height: 150px;
+      cursor: pointer;
+    }
+
+    .waveform-legend {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .legend-items {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .legend-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .transport-left, .transport-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: #94a3b8;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--text);
+      border-color: var(--text);
+      color: #ffffff;
+      min-width: 112px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #27374f;
+      border-color: #27374f;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .time-readout {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .section-header h2 {
+      margin: 0;
+      font-size: 1.02rem;
+    }
+
+    .presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--icmp-accent);
+      color: var(--icmp-accent);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px 18px;
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--text);
+    }
+
+    .control label span {
+      color: var(--icmp-accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .control input[type="range"] {
+      width: 100%;
+      accent-color: var(--icmp-accent);
+    }
+
+    .control select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .metric {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+
+    .metric-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .metric-value {
+      font-size: 0.98rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .file-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .passage-note {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    footer a {
+      color: var(--clear-accent);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 580px) {
+      .mode-switch { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
-    <h1>CHAPRO WebAssembly Demo</h1>
-    <div class="card">
-        <div class="status" id="status">Loading WebAssembly module...</div>
-        <p><strong>Library Version:</strong> <span id="version">Unknown</span></p>
-        <p>This demo confirms that the CHAPRO C library has been successfully compiled to WebAssembly (Wasm) and is running natively in your browser.</p>
-    </div>
+  <div class="container">
+    <header>
+      <div>
+        <h1>CHAPRO Instantaneous Compression Demo</h1>
+        <p>Compare the &ldquo;Carrots&rdquo; passage as clear speech or processed in-browser via CHAPRO WebAssembly (4th-order gammatone filterbank + instantaneous compression).</p>
+      </div>
+      <div class="badge working" id="statusBadge">
+        <span class="dot"></span>
+        <span id="statusText">Loading Wasm &amp; audio&hellip;</span>
+      </div>
+    </header>
 
-    <!-- The Emscripten generated JS file -->
-    <script src="chapro.js"></script>
-    <script src="app.js"></script>
+    <section class="card">
+      <div class="mode-switch" role="group" aria-label="Audio playback mode">
+        <button class="mode-btn active-clear" id="btnClear" type="button" disabled>
+          <div class="mode-title">
+            <span>Clear Speech</span>
+            <span class="kbd">A</span>
+          </div>
+          <div class="mode-sub">Unprocessed original recording (24 kHz mono)</div>
+        </button>
+        <button class="mode-btn" id="btnIcmp" type="button" disabled>
+          <div class="mode-title">
+            <span>Instantaneous Compression</span>
+            <span class="kbd">B</span>
+          </div>
+          <div class="mode-sub">15-band complex gammatone filterbank + CHAPRO ICMP</div>
+        </button>
+      </div>
+
+      <div class="waveform-wrap">
+        <canvas id="waveform" width="820" height="150" title="Click anywhere to seek"></canvas>
+        <div class="waveform-legend">
+          <div class="legend-items">
+            <span><span class="legend-swatch" style="background:#60a5fa;"></span>Clear Speech</span>
+            <span><span class="legend-swatch" style="background:#2dd4bf;"></span>Instantaneous Compression</span>
+          </div>
+          <span id="clipLabel">Passage: carrots.wav</span>
+        </div>
+      </div>
+
+      <div class="transport">
+        <div class="transport-left">
+          <button class="btn btn-primary" id="btnPlay" type="button" disabled>Play</button>
+          <button class="btn" id="btnRestart" type="button" disabled>Restart</button>
+          <span class="time-readout" id="timeReadout">0:00.0 / 0:00.0</span>
+        </div>
+        <div class="transport-right">
+          <label class="toggle-label" title="Match playback RMS between Clear Speech and Instantaneous Compression for fair A/B comparison">
+            <input type="checkbox" id="chkLevelMatch" checked>
+            RMS level-match A/B
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="chkLoop" checked>
+            Loop
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <h2>CHAPRO Gammatone + ICMP Parameters</h2>
+        <div class="presets">
+          <button class="preset-btn" type="button" data-gain="10" data-spl="65">Mild (10 dB)</button>
+          <button class="preset-btn" type="button" data-gain="20" data-spl="65">Default (20 dB)</button>
+          <button class="preset-btn" type="button" data-gain="35" data-spl="65">Strong (35 dB)</button>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <div class="control">
+          <label for="rngGain">Max Compression Gain (G<sub>cs</sub>) <span id="valGain">20 dB</span></label>
+          <input type="range" id="rngGain" min="0" max="40" step="1" value="20">
+        </div>
+        <div class="control">
+          <label for="rngSpl">Input Level <span id="valSpl">65 dB SPL</span></label>
+          <input type="range" id="rngSpl" min="45" max="85" step="1" value="65">
+        </div>
+        <div class="control">
+          <label for="rngDelay">Filterbank Target Delay (g<sub>d</sub>) <span id="valDelay">4.0 ms</span></label>
+          <input type="range" id="rngDelay" min="2" max="10" step="0.5" value="4">
+        </div>
+        <div class="control">
+          <label for="selDs">Envelope Downsample (ds)</label>
+          <select id="selDs">
+            <option value="24" selected>24 (default, 1.0 ms @ 24 kHz)</option>
+            <option value="12">12 (0.5 ms @ 24 kHz)</option>
+            <option value="8">8 (0.33 ms @ 24 kHz)</option>
+            <option value="1">1 (full-rate per sample)</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="selPrec">Gammatone Precision</label>
+          <select id="selPrec">
+            <option value="0" selected>Single-precision (ciirfb)</option>
+            <option value="1">Double-precision (dciirfb)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Engine</div>
+          <div class="metric-value" id="metVersion">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Filterbank</div>
+          <div class="metric-value" id="metBands">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Insertion Gain</div>
+          <div class="metric-value" id="metGain">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Speech Dyn. Range</div>
+          <div class="metric-value" id="metDr">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Wasm Speed</div>
+          <div class="metric-value" id="metSpeed">—</div>
+        </div>
+      </div>
+
+      <div class="file-actions">
+        <span class="passage-note">Tip: Switch between <strong>Clear Speech (A)</strong> and <strong>Instantaneous Compression (B)</strong> while playing for seamless crossfaded A/B comparison.</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="file" id="fileInput" accept=".wav,audio/wav" hidden>
+          <button class="btn" id="btnUpload" type="button" disabled>Load WAV&hellip;</button>
+          <button class="btn" id="btnDownload" type="button" disabled>Download Processed WAV</button>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <a href="https://github.com/BoysTownOrg/chapro" target="_blank" rel="noopener">BoysTownOrg/chapro</a>
+      &middot;
+      <a href="http://audres.org/">audres.org</a>
+      &middot; All signal processing runs locally in your browser via WebAssembly.
+    </footer>
+  </div>
+
+  <script src="chapro.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

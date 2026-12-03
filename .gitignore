@@ -336,7 +336,7 @@ cmake_install.cmake
 CTestTestfile.cmake
 DartConfiguration.tcl
 Testing/
-Makefile
+/Makefile
 *.o
 *.a
 *.so
@@ -348,4 +348,9 @@ Makefile
 # Test outputs
 test/tst_*.wav
 test/*.mat
+
+# Local Wasm secrets & copied audio asset
+wasm/.env
+wasm/carrots.wav
+
 

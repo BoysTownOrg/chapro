@@ -39,6 +39,13 @@ The objective of this library is to provide a clear, modular reference implement
 
 ## Building & Installation
 
+### Interactive WebAssembly Demo
+
+Try the CHAPRO 4th-order gammatone filterbank + instantaneous compression (`ciirfb` / `dciirfb` + `icmp`) directly in your browser on the `"carrots"` speech passage:
+
+- Live demo: [http://audres.org/chapro/](http://audres.org/chapro/)
+- Source & build instructions: `wasm/` (`source ~/emsdk/emsdk_env.sh && make -C wasm test`)
+
 ### Quick Start (CMake — No External Dependencies Required)
 
 The core `chapro` library (static and shared), the standalone verification examples (`icmp_demo` and `chapro_suite`), and the Python bindings build directly with CMake on Linux, macOS, and Windows:
