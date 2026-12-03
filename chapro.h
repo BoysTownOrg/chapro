@@ -50,7 +50,9 @@ typedef unsigned long  uint32_t;
 #define __inline        inline
 #endif
 
-#define fmin(x,y)       ((x<y)?(x):(y))
+#if defined(_MSC_VER) && (_MSC_VER < 1800)
+#define fmin(x,y)       (((x)<(y))?(x):(y))
+#endif
 #define fmove(x,y,n)    memmove(x,y,(n)*sizeof(float))
 #define fcopy(x,y,n)    memcpy(x,y,(n)*sizeof(float))
 #define fzero(x,n)      memset(x,0,(n)*sizeof(float))
@@ -338,13 +340,6 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 #define _ffyy     _offset+3
 #define _ffzz     _offset+4
 
-// fir & cfir pointer indices
-
-#define _ffhh     _offset+1
-#define _ffxx     _offset+2
-#define _ffyy     _offset+3
-#define _ffzz     _offset+4
-
 // iir pointer indices
 
 #define _bb       _offset+1
@@ -458,7 +453,7 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 // ciir integer variable indices
 
 #define _ns       2
-#define _cm       3
+#define _ciir_no  27
 
 //----------------------------------------
 
@@ -467,6 +462,7 @@ FUNC(void) cha_sha_process(CHA_PTR, float *, float *, int);
 #define _cm       3
 #define _nw       4
 #define _ds       5
+#define _icmp_cnt 28
 
 //----------------------------------------
 

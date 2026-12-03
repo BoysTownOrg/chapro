@@ -8,6 +8,7 @@ set(CHAPRO_SOURCES
     ../firfb_prepare.c ../firfb_process.c
     ../iirfb_design.c ../iirfb_prepare.c ../iirfb_process.c
     ../ciirfb_design.c ../ciirfb_prepare.c ../ciirfb_process.c
+    ../dciirfb_prepare.c ../dciirfb_process.c
     ../afc_prepare.c ../afc_filters.c ../afc_process.c
     ../nfc_prepare.c ../nfc_process.c
     ../sha_prepare.c ../sha_process.c

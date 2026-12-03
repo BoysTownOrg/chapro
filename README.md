@@ -1,58 +1,95 @@
-CHAPRO
+# CHAPRO
 
-Synopsis
+## Synopsis
 
-CHAPRO is a library of functions that may be used to implement simulations of compression hearing-aid signal processing. Two different types of signal processing strategies are included: (1) instantaneous compression with complex-filterbank frequency analysis and (2) wide dynamic-range compression (AGC) with real-filterbank frequency analysis. Either FIR or IIR filterbank options options are available. 
+CHAPRO is a C library of functions for simulating compression hearing-aid signal processing. Two main signal-processing strategies are included:
 
-A modular design has been adopted that faciliates replacement of signal-processing functions with customized alternatives. Data required during processing is organized into a single structure to facilitate updating parameters in firmware without reccompiling code.
+1. **Instantaneous compression (`icmp`)** with complex filterbank frequency analysis — either a 4th-order complex IIR gammatone filterbank (`ciirfb` / double-precision `dciirfb`) or a complex FIR filterbank (`cfirfb`).
+2. **Wide dynamic-range compression (`agc`)** with real filterbank frequency analysis — either FIR (`firfb`) or IIR (`iirfb`), optionally combined with adaptive feedback cancellation (`afc`), nonlinear frequency compression (`nfc`), or speech-in-noise suppression (`sha`).
 
-Code Example
+A modular design facilitates replacing individual signal-processing modules with customized alternatives. Runtime state is organized into a single pointer array (`CHA_PTR`) to support exporting static parameter tables for embedded firmware without recompiling library code.
 
-The following sequence of function calls implement signal processing for a generic hearing aid with wideband dynamic-range compression (AGC) and adaptive feedback cancelation (AFC):
+## Code Example
 
-    cha_afc_input(cp, x, x, cs);
-    cha_agc_input(cp, x, x, cs);
-    cha_iirfb_analyze(cp, x, zz, cs);
-    cha_agc_channel(cp, zz, zz, cs);
-    cha_iirfb_synthesize(cp, zz, y, cs);
-    cha_agc_output(cp, y, y, cs);
-    cha_afc_output(cp, y, cs);
+Generic hearing-aid signal processing with wide dynamic-range compression (AGC) and adaptive feedback cancellation (AFC):
 
-In these function calls, cp is a pointer to a data structure, x is a pointer to the input stream, y is a pointer to the output stream, and zz is a muti-channel intermediate buffer. The two "afc" functions perform feedback management. The three "agc" functions perform compression. The two "iirfb" perform frequency analysis and synthesis.
+```c
+cha_afc_input(cp, x, x, cs);
+cha_agc_input(cp, x, x, cs);
+cha_iirfb_analyze(cp, x, zz, cs);
+cha_agc_channel(cp, zz, zz, cs);
+cha_iirfb_synthesize(cp, zz, y, cs);
+cha_agc_output(cp, y, y, cs);
+cha_afc_output(cp, y, cs);
+```
 
-Motivation
+Gammatone filterbank followed by instantaneous compression (`ciirfb` + `icmp`, as in `examples/icmp_demo.c` and `tst_cifsc.c`):
 
-The objective or this library is to provide an example of basic hearing-aid signal processing as a foundation for developing better signal-processing algorithms.
+```c
+cha_ciirfb_analyze(cp, x, zz, cs);
+cha_icmp_process(cp, zz, zz, cs);
+cha_ciirfb_synthesize(cp, zz, y, cs);
+```
 
-Installation
+In these calls, `cp` is the CHAPRO state pointer array, `x` is the input chunk, `y` is the output chunk, and `zz` is the multi-channel intermediate buffer (`CHA_CB`).
 
-Install BTNRH libraries for streaming audio (ARSC) and basic signal processing (SigPro) from repos https://github.com/BTNRH/arsc and https://github.com/BTNRH/sigpro.   
+## Motivation
 
-Download CHAPRO repo from https://github.com/BTNRH/chapro. Makefiles are provided for building test programs at Linux command lines. A solution file is provided in the VS9 folder for building under Visual Studio. Note: when running test programs under VS, set the "Working Directory" to "..". Test program inputs and outputs are located in the subdirectory "test".
+The objective of this library is to provide a clear, modular reference implementation of hearing-aid signal processing as a foundation for developing and evaluating improved algorithms.
 
-API Reference
+## Building & Installation
 
-The API is described in the User Manual at https://github.com/BoysTownorg/chapro/blob/master/chapro.pdf.
+### Quick Start (CMake — No External Dependencies Required)
 
-Tests
+The core `chapro` library (static and shared), the standalone gammatone + instantaneous compression example (`icmp_demo`), and the Python bindings build directly with CMake on Linux and macOS:
 
-The following test programs are included.
+```bash
+git clone https://github.com/BoysTownOrg/chapro.git
+cd chapro
+cmake -B build -DBUILD_TESTING=ON
+cmake --build build
+(cd build && ctest --output-on-failure)
+```
 
-    tst_ffa  - test FIR filterbank analysis
-    tst_ffio - test FIR filterbank analysis & synthesis
-    tst_ffsc - test FIR filterbank (analysis & synthesis) and AGC processing
-    tst_ifa  - test IIR filterbank analysis
-    tst_ifio - test IIR filterbank analysis & synthesis
-    tst_ifsc - test IIR filterbank (analysis & synthesis) and AGC processing
-    tst_iffb - test IIR filterbank (analysis & synthesis) and AFC processing
-    tst_gha  - test IIR filterbank (analysis & synthesis) and AFC+AGC processing
-    tst_nfc  - test nonlinear frequency compression
+### Python Bindings
 
-Contributors
+After building the shared library with CMake:
 
-Contact Stephen.Neely@boystown.org to contribute code to the repo.
+```bash
+pip install -r python/requirements.txt
+python3 python/chapro.py
+```
 
-License
+`python/chapro.py` provides `GammatoneICMP` for processing NumPy arrays through the complex gammatone filterbank (`ciirfb` / `dciirfb`) and instantaneous compressor (`icmp`).
 
-Distributed under a creative commons license (BY-NC-SA).
+### Full Test Suite (Optional `sigpro` and `arsc` Dependencies)
 
+To also build the legacy WAV/MAT and live-audio test programs (`tst_*`, `gha_demo`, `opt_afc`), first install the companion Boys Town libraries:
+
+- [SigPro](https://github.com/BoysTownOrg/sigpro) (basic signal processing & WAV/MAT file I/O)
+- [ARSC](https://github.com/BoysTownOrg/arsc) (streaming audio I/O)
+
+When `sigpro` (and optionally `arsc`) headers and libraries are found in `/usr/local/{include,lib}`, CMake automatically enables the corresponding `tst_*` targets. Visual Studio solution files are also provided in `VS15/` and `VS16/` (set the Visual Studio "Working Directory" to `..` when running test programs so they can locate `test/`).
+
+## API Reference
+
+The API is described in the User Manual at [chapro.pdf](https://github.com/BoysTownOrg/chapro/blob/main/chapro.pdf).
+
+## Examples & Tests
+
+- `examples/icmp_demo.c` — standalone gammatone filterbank (`ciirfb` & `dciirfb`) + instantaneous compression (`icmp`) demo & verification test (no external dependencies)
+- `tst_cifa` / `tst_cifio` / `tst_cifsc` — complex IIR gammatone filterbank analysis, I/O, and instantaneous compression (`ciirfb` + `icmp`)
+- `tst_cffa` / `tst_cffio` / `tst_cffsc` — complex FIR filterbank analysis, I/O, and instantaneous compression (`cfirfb` + `icmp`)
+- `tst_ffa` / `tst_ffio` / `tst_ffsc` — real FIR filterbank analysis, I/O, and AGC processing
+- `tst_ifa` / `tst_ifio` / `tst_ifsc` — real IIR filterbank analysis, I/O, and AGC processing
+- `tst_gha` / `gha_demo` — IIR filterbank with AFC + AGC processing
+- `tst_nfc` — nonlinear frequency compression
+- `tst_sha` — speech-in-noise suppression
+
+## Contributors
+
+Contact Stephen.Neely@boystown.org to contribute code to the repository.
+
+## License
+
+Distributed under a Creative Commons license (BY-NC-SA). See [LICENSE](LICENSE).

@@ -15,38 +15,25 @@ jobs:
 
     steps:
     - name: Checkout CHAPRO
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
-    - name: Install dependencies (Linux)
-      if: runner.os == 'Linux'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y cmake build-essential libasound2-dev
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
 
-    - name: Clone and install SigPro
-      run: |
-        git clone https://github.com/BTNRH/sigpro.git
-        cd sigpro
-        make -f makefile.lnx || make -f makefile.mac || true
-        sudo mkdir -p /usr/local/include /usr/local/lib
-        sudo cp *.h /usr/local/include/ || true
-        sudo cp *.a /usr/local/lib/ || true
+    - name: Install Python dependencies
+      run: pip install -r python/requirements.txt
 
-    - name: Clone and install ARSC
-      run: |
-        git clone https://github.com/BTNRH/arsc.git
-        cd arsc
-        make -f makefile.lnx || make -f makefile.mac || true
-        sudo mkdir -p /usr/local/include /usr/local/lib
-        sudo cp *.h /usr/local/include/ || true
-        sudo cp *.a /usr/local/lib/ || true
-
-    - name: Configure CMake
+    - name: Configure CMake (standalone core + icmp_demo)
       run: cmake -B build -DBUILD_TESTING=ON
 
     - name: Build CHAPRO
       run: cmake --build build --config Release
 
-    - name: Run Tests
-      working-directory: ${{github.workspace}}/build
+    - name: Run CTest (standalone)
+      working-directory: ${{ github.workspace }}/build
       run: ctest --output-on-failure -C Release
+
+    - name: Run Python binding self-test
+      run: python python/chapro.py

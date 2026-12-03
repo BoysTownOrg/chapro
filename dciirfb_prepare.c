@@ -92,6 +92,7 @@ filterbank_prepare(CHA_PTR cp, float *z, float *p, float *g, int *d,
     CHA_IVAR[_cs] = cs;
     CHA_DVAR[_fs] = sr / 1000;
     CHA_IVAR[_nc] = nc;
+    CHA_IVAR[_ciir_no] = no;
 }
 
 /***********************************************************/
@@ -102,6 +103,8 @@ cha_dciirfb_prepare(CHA_PTR cp, float *z, float *p, float *g, int *d,
 {
     cha_prepare(cp);
     filterbank_prepare(cp, z, p, g, d, nc, no, sr, cs);
+    // allocate chunk buffer
+    cha_allocate(cp, nc * cs * 2, sizeof(float), _cc);
 
     return (0);
 }

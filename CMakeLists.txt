@@ -13,6 +13,7 @@ set(CHAPRO_SOURCES
     firfb_prepare.c firfb_process.c
     iirfb_design.c iirfb_prepare.c iirfb_process.c
     ciirfb_design.c ciirfb_prepare.c ciirfb_process.c
+    dciirfb_prepare.c dciirfb_process.c
     afc_prepare.c afc_filters.c afc_process.c
     nfc_prepare.c nfc_process.c
     sha_prepare.c sha_process.c
@@ -36,58 +37,92 @@ find_path(SIGPRO_INCLUDE_DIR sigpro.h HINTS /usr/local/include)
 find_path(ARSC_INCLUDE_DIR arsclib.h HINTS /usr/local/include)
 
 # Include directories
-target_include_directories(chapro_static PUBLIC 
+target_include_directories(chapro_static PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
-target_include_directories(chapro PUBLIC 
+target_include_directories(chapro PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 
-if (SIGPRO_INCLUDE_DIR)
-    target_include_directories(chapro_static PRIVATE ${SIGPRO_INCLUDE_DIR})
-    target_include_directories(chapro PRIVATE ${SIGPRO_INCLUDE_DIR})
+# Core library dependencies (no external sigpro/arsc required)
+set(CHAPRO_CORE_DEPS "")
+if(M_LIB)
+    list(APPEND CHAPRO_CORE_DEPS ${M_LIB})
 endif()
 
-if (ARSC_INCLUDE_DIR)
-    target_include_directories(chapro_static PRIVATE ${ARSC_INCLUDE_DIR})
-    target_include_directories(chapro PRIVATE ${ARSC_INCLUDE_DIR})
+target_link_libraries(chapro_static PUBLIC ${CHAPRO_CORE_DEPS})
+target_link_libraries(chapro PUBLIC ${CHAPRO_CORE_DEPS})
+
+# Optional external dependencies for full test suite
+set(CHAPRO_TEST_DEPS ${CHAPRO_CORE_DEPS})
+if(Z_LIB)
+    list(APPEND CHAPRO_TEST_DEPS ${Z_LIB})
+endif()
+if(SIGPRO_LIB)
+    list(APPEND CHAPRO_TEST_DEPS ${SIGPRO_LIB})
+endif()
+if(ARSC_LIB)
+    list(APPEND CHAPRO_TEST_DEPS ${ARSC_LIB})
 endif()
 
-# Dependencies
-set(CHAPRO_DEPS ${M_LIB})
-if (Z_LIB)
-    list(APPEND CHAPRO_DEPS ${Z_LIB})
-endif()
-if (SIGPRO_LIB)
-    list(APPEND CHAPRO_DEPS ${SIGPRO_LIB})
-endif()
-if (ARSC_LIB)
-    list(APPEND CHAPRO_DEPS ${ARSC_LIB})
-endif()
-
-target_link_libraries(chapro PRIVATE ${CHAPRO_DEPS})
-
-# Testing
+# Testing and examples
 include(CTest)
 if(BUILD_TESTING)
-    set(TEST_PGMS
-        tst_cffa tst_cffio tst_cffsc tst_ffa tst_ffio tst_ffsc
-        tst_cifa tst_cifio tst_cifsc tst_ifa tst_ifio tst_ifsc
-        tst_gha tst_nfc tst_sha gha_demo opt_afc
-    )
+    # Standalone gammatone + instantaneous compression example (zero external deps)
+    add_executable(icmp_demo examples/icmp_demo.c)
+    target_link_libraries(icmp_demo PRIVATE chapro_static)
+    add_test(NAME icmp_demo COMMAND icmp_demo)
 
-    foreach(test_name ${TEST_PGMS})
-        if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${test_name}.c")
-            add_executable(${test_name} ${test_name}.c)
-            target_link_libraries(${test_name} PRIVATE chapro_static ${CHAPRO_DEPS})
-            if(APPLE)
-                target_link_libraries(${test_name} PRIVATE "-framework CoreServices" "-framework CoreAudio" "-framework AudioUnit" "-framework AudioToolbox")
-            elseif(UNIX AND NOT APPLE)
-                target_link_libraries(${test_name} PRIVATE asound)
-            endif()
-            add_test(NAME ${test_name} COMMAND ${test_name})
+    # Full test programs requiring sigpro (and arsc for audio-device tests)
+    if(SIGPRO_LIB AND SIGPRO_INCLUDE_DIR)
+        set(SIGPRO_TEST_PGMS
+            tst_cffa tst_cffio tst_ffa tst_ffio
+            tst_cifa tst_cifio tst_ifa tst_ifio
+        )
+        set(ARSC_TEST_PGMS
+            tst_cffsc tst_ffsc tst_cifsc tst_ifsc
+            tst_gha tst_nfc tst_sha gha_demo opt_afc
+        )
+
+        set(ENABLED_TEST_PGMS ${SIGPRO_TEST_PGMS})
+        if(ARSC_LIB AND ARSC_INCLUDE_DIR)
+            list(APPEND ENABLED_TEST_PGMS ${ARSC_TEST_PGMS})
+        else()
+            message(STATUS "ARSC not found; skipping audio-device test targets (core library and icmp_demo still build).")
         endif()
-    endforeach()
+
+        foreach(test_name ${ENABLED_TEST_PGMS})
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${test_name}.c")
+                add_executable(${test_name} ${test_name}.c)
+                target_include_directories(${test_name} PRIVATE ${SIGPRO_INCLUDE_DIR})
+                if(ARSC_INCLUDE_DIR)
+                    target_include_directories(${test_name} PRIVATE ${ARSC_INCLUDE_DIR})
+                endif()
+                target_link_libraries(${test_name} PRIVATE chapro_static ${CHAPRO_TEST_DEPS})
+                if(APPLE)
+                    target_link_libraries(${test_name} PRIVATE "-framework CoreServices" "-framework CoreAudio" "-framework AudioUnit" "-framework AudioToolbox")
+                elseif(UNIX AND NOT APPLE)
+                    target_link_libraries(${test_name} PRIVATE asound)
+                endif()
+                add_test(
+                    NAME ${test_name}
+                    COMMAND ${test_name}
+                    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                )
+            endif()
+        endforeach()
+    else()
+        message(STATUS "SigPro not found; building core CHAPRO library and standalone icmp_demo only.")
+    endif()
 endif()
+
+# Install rules
+include(GNUInstallDirs)
+install(TARGETS chapro chapro_static
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(FILES chapro.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

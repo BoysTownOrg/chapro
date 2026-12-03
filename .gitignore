@@ -344,3 +344,8 @@ Makefile
 
 # macOS
 .DS_Store
+
+# Test outputs
+test/tst_*.wav
+test/*.mat
+

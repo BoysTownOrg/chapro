@@ -15,12 +15,14 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
     float Lsup = 0, rnge, head;
     float agtf, lrpk;
     int *dsm, *dso;
-    int i, k, kr, ki, nc, dsmx, id, kd, dsmo, dsi, im, cm, jm;
+    int i, k, kr, ki, nc, ds, cnt, dsmx, id, kd, dsmo, dsi, im, cm, jm;
     static float eps = 1e-20f;
 
     // compression
     nc = CHA_IVAR[_nc];
     cm = CHA_IVAR[_cm];
+    ds = CHA_IVAR[_ds];
+    cnt = CHA_IVAR[_icmp_cnt];
     lrpk = (float) CHA_DVAR[_lrpk];
     dsm = (int *) cp[_dsm];
     dso = (int *) cp[_dso];
@@ -40,12 +42,12 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
     ginc = (float *) cp[_ginc];
     zdr = (float *) cp[_zdr];
     zdi = zdr + dsm[0] * nc;
+    dsmx = dsm[0];
+    dsmo = dsmx - 1;
+    dsi = (dsmx > 1);
     for (i = 0; i < cs; i++) {
-        dsmx = dsm[0];
-        dsmo = dsmx - 1;
-        dsi = (dsmx > 1);
         /* loop over filterbank channel */
-        #pragma omp parallel for
+        #pragma omp parallel for private(id, kd, kr, ki, im, agtf)
         for (k = 0; k < nc; k++) {
             /* apply down-sample delay */
             for (id = dsmo; id > 0; id--) {
@@ -59,7 +61,7 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
             ki = kr + 1;
             zdr[kd] = x[kr];
             zdi[kd] = x[ki];
-            im = dsi ? ((i - dso[k]) % dsm[k]) : 0;
+            im = dsi ? (((cnt - dso[k]) % dsm[k]) + dsm[k]) % dsm[k] : 0;
             if (im == 0) {              /* calculate channel levels ?? */
                 agtf = (float) _hypot(zdr[kd], zdi[kd]);
                 if (agtf < eps) {
@@ -69,10 +71,11 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
             }
         }
         /* loop over suppressor channel */
-        #pragma omp parallel for
+        #pragma omp parallel for private(im, jm, kd, kr, ki, Lsup, rnge, head)
         for (k = 0; k < nc; k++) {
-            im = dsi ? ((i - dso[k]) % dsm[k]) : 0;
+            im = dsi ? (((cnt - dso[k]) % dsm[k]) + dsm[k]) % dsm[k] : 0;
             if (im == 0) {              /* calculate channel gains ?? */
+                Lsup = 0;
                 if (cm) {               /* compress mode */
                     Lsup = Lfb[k];
                 }
@@ -115,5 +118,7 @@ cha_icmp_process(CHA_PTR cp, float *x, float *y, int cs)
             y[kr] = gsup[k] * zdr[kd];
             y[ki] = gsup[k] * zdi[kd];
         }
+        cnt = (ds > 0) ? ((cnt + 1) % ds) : 0;
     }
+    CHA_IVAR[_icmp_cnt] = cnt;
 }

@@ -5,7 +5,6 @@
 #include <math.h>
 #include "chapro.h"
 
-#define fmove(x,y,n)    memmove(x,y,(n)*sizeof(float))
 #define GTFO            4
 
 /***********************************************************/
@@ -49,18 +48,22 @@ cha_ciirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
 {
     float   *br, *zr, *bkr, *zkr;
     float   *ydr, *ydi, *yk;
-    int      i, ir, ii, d, m, k, n, nc, ns, op, no = GTFO, *dn;
+    int      i, ir, ii, d, m, k, n, nc, ns, op, no, *dn;
 
     dn = (int *) cp[_dn];
     nc = CHA_IVAR[_nc];
     ns = CHA_IVAR[_ns];
+    no = CHA_IVAR[_ciir_no];
+    if (no <= 0) {
+        no = GTFO;
+    }
     ydr = (float *) cp[_ydr];
     ydi = ydr + ns * nc;
     op = no + 1;
     br = (float *) cp[_br];
     zr = (float *) cp[_zr];
     /* loop over filterbank channel */
-    #pragma omp parallel for
+    #pragma omp parallel for private(i, ir, ii, d, m, n, yk, bkr, zkr)
     for (k = 0; k < nc; k++) {
         yk = y + k * cs * 2;
         bkr = br + k * op * 4;
@@ -74,8 +77,10 @@ cha_ciirfb_analyze(CHA_PTR cp, float *x, float *y, int cs)
                 d = dn[k];
                 m = k * ns;
                 n = m + d;
-                fmove(ydr + m + 1, ydr + m, d);
-                fmove(ydi + m + 1, ydi + m, d);
+                if (d > 0) {
+                    fmove(ydr + m + 1, ydr + m, d);
+                    fmove(ydi + m + 1, ydi + m, d);
+                }
                 ydr[m] = yk[ir];
                 ydi[m] = yk[ii];
                 yk[ir] = ydr[n];

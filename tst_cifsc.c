@@ -67,10 +67,9 @@ usage(void)
 {
     printf("usage: tst_cifsc [-options] [input_file] [output_file]\n");
     printf("options\n");
-    printf("-c N  compress with gain=N (dB) [0]\n");
+    printf("-c N  compress with gain=N (dB) [20]\n");
     printf("-d N  set downsample factor to N [24]\n");
     printf("-h    print help\n");
-    printf("-k N  compression kneepoint=N (dB) [0]\n");
     printf("-m    output MAT file\n");
     printf("-p    play output\n");
     printf("-v    print version\n");
@@ -113,11 +112,11 @@ parse_args(int ac, char *av[])
     args.gn = 0;
     while (ac > 1) {
         if (av[1][0] == '-') {
-            if (av[1][1] == 'c') {
+            if (av[1][1] == 'c' && ac > 2) {
                 args.gn = atof(av[2]);
                 ac--;
                 av++;
-            } else if (av[1][1] == 'd') {
+            } else if (av[1][1] == 'd' && ac > 2) {
                 args.ds = atoi(av[2]);
                 ac--;
                 av++;
@@ -136,7 +135,7 @@ parse_args(int ac, char *av[])
             break;
         }
     }
-    //args.ifn = (ac > 1) ? av[1] : NULL;
+    if (ac > 1) args.ifn = av[1];
     args.ofn = (ac > 2) ? av[2] : NULL;
     if (args.ofn) args.mat = mat_file(args.ofn);
 }
@@ -477,11 +476,15 @@ prepare_io(I_O *io)
 static void
 prepare(I_O *io, CHA_PTR cp, double sr, int cs)
 {
-    prepare_io(io);
+    (void)sr;
+    (void)cs;
+    if (prepare_io(io)) {
+        exit(1);
+    }
     srate = io->rate;
     chunk = io->cs;
     prepare_filterbank(cp);
-    prepare_compressor(cp, sr);
+    prepare_compressor(cp, srate);
     // generate C code from prepared data
     //cha_data_gen(cp, DATA_HDR);
     prepared++;
