@@ -1,4 +1,9 @@
 // afc_process.c - adaptive-feedback-cancelation processing functions
+//
+// NOTE (Dec 2026): Rewriting the power-of-two bitmasked ring buffers below
+// into unwrapped/mirrored buffers for SIMD vectorization was evaluated via
+// microbenchmark and deemed not worth the effort without real-world acoustic
+// verification; keeping the existing verified implementation.
 
 #include <stdlib.h>
 #include <string.h>
