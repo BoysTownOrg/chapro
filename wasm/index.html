@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CHAPRO — Instantaneous Compression Demo</title>
+  <title>CHAPRO — Instantaneous Compression vs. WDRC Demo</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -16,6 +16,8 @@
       --clear-soft: #eff6ff;
       --icmp-accent: #0d9488;
       --icmp-soft: #f0fdfa;
+      --wdrc-accent: #7c3aed;
+      --wdrc-soft: #f5f3ff;
       --danger: #b91c1c;
       --radius: 12px;
       --shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
@@ -33,7 +35,7 @@
     }
 
     .container {
-      max-width: 860px;
+      max-width: 940px;
       margin: 0 auto;
     }
 
@@ -43,19 +45,20 @@
       align-items: flex-start;
       gap: 16px;
       flex-wrap: wrap;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     header h1 {
       margin: 0 0 4px;
-      font-size: 1.65rem;
+      font-size: 1.6rem;
       letter-spacing: -0.02em;
     }
 
     header p {
       margin: 0;
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.94rem;
+      max-width: 680px;
     }
 
     .badge {
@@ -93,9 +96,9 @@
 
     .mode-switch {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .mode-btn {
@@ -103,33 +106,27 @@
       border: 2px solid var(--border);
       background: var(--surface-alt);
       border-radius: 10px;
-      padding: 14px 16px;
+      padding: 13px 14px;
       text-align: left;
       cursor: pointer;
       transition: all 0.15s ease;
       color: var(--text);
     }
 
-    .mode-btn:hover:not(:disabled) {
-      border-color: #94a3b8;
-    }
-
-    .mode-btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
+    .mode-btn:hover:not(:disabled) { border-color: #94a3b8; }
+    .mode-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
     .mode-btn .mode-title {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 1.02rem;
+      font-size: 0.98rem;
       font-weight: 700;
       margin-bottom: 3px;
     }
 
     .mode-btn .mode-sub {
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--muted);
     }
 
@@ -142,50 +139,61 @@
       color: var(--muted);
     }
 
-    .mode-btn.active-clear {
-      border-color: var(--clear-accent);
-      background: var(--clear-soft);
-    }
+    .mode-btn.active-clear { border-color: var(--clear-accent); background: var(--clear-soft); }
     .mode-btn.active-clear .mode-title { color: var(--clear-accent); }
 
-    .mode-btn.active-icmp {
-      border-color: var(--icmp-accent);
-      background: var(--icmp-soft);
-    }
+    .mode-btn.active-icmp { border-color: var(--icmp-accent); background: var(--icmp-soft); }
     .mode-btn.active-icmp .mode-title { color: var(--icmp-accent); }
 
-    .waveform-wrap {
-      position: relative;
+    .mode-btn.active-wdrc { border-color: var(--wdrc-accent); background: var(--wdrc-soft); }
+    .mode-btn.active-wdrc .mode-title { color: var(--wdrc-accent); }
+
+    .visuals-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(240px, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .canvas-box {
       border: 1px solid var(--border);
       border-radius: 10px;
       background: #0f172a;
       overflow: hidden;
-      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
     }
 
     #waveform {
       display: block;
       width: 100%;
-      height: 150px;
+      height: 175px;
       cursor: pointer;
     }
 
-    .waveform-legend {
+    #ioCurve {
+      display: block;
+      width: 100%;
+      height: 175px;
+    }
+
+    .canvas-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 6px 12px;
+      padding: 6px 11px;
       background: #1e293b;
       color: #cbd5e1;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       flex-wrap: wrap;
       gap: 8px;
     }
 
     .legend-items {
       display: flex;
-      gap: 14px;
+      gap: 12px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     .legend-swatch {
@@ -217,41 +225,31 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
-      padding: 9px 16px;
+      padding: 9px 15px;
       border-radius: 8px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.12s ease, border-color 0.12s ease;
     }
 
-    .btn:hover:not(:disabled) {
-      background: var(--surface-alt);
-      border-color: #94a3b8;
-    }
-
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+    .btn:hover:not(:disabled) { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-primary {
       background: var(--text);
       border-color: var(--text);
       color: #ffffff;
-      min-width: 112px;
+      min-width: 106px;
     }
 
-    .btn-primary:hover:not(:disabled) {
-      background: #27374f;
-      border-color: #27374f;
-    }
+    .btn-primary:hover:not(:disabled) { background: #27374f; border-color: #27374f; }
 
     .toggle-label {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: var(--muted);
       cursor: pointer;
       user-select: none;
@@ -296,23 +294,31 @@
       cursor: pointer;
     }
 
-    .preset-btn:hover {
-      border-color: var(--icmp-accent);
-      color: var(--icmp-accent);
+    .preset-btn:hover { border-color: var(--icmp-accent); color: var(--icmp-accent); }
+
+    .control-group-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 14px 0 8px;
     }
+
+    .control-group-title:first-of-type { margin-top: 0; }
 
     .controls-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px 18px;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px 18px;
     }
 
     .control label {
       display: flex;
       justify-content: space-between;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       font-weight: 600;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       color: var(--text);
     }
 
@@ -321,10 +327,14 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .control.wdrc-ctl label span { color: var(--wdrc-accent); }
+
     .control input[type="range"] {
       width: 100%;
       accent-color: var(--icmp-accent);
     }
+
+    .control.wdrc-ctl input[type="range"] { accent-color: var(--wdrc-accent); }
 
     .control select {
       width: 100%;
@@ -333,12 +343,12 @@
       border-radius: 7px;
       background: var(--surface);
       color: var(--text);
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
 
     .metrics {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 10px;
       margin-top: 16px;
       padding-top: 14px;
@@ -353,14 +363,14 @@
     }
 
     .metric-label {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
 
     .metric-value {
-      font-size: 0.98rem;
+      font-size: 0.94rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       margin-top: 2px;
@@ -378,7 +388,7 @@
     }
 
     .passage-note {
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       color: var(--muted);
     }
 
@@ -389,17 +399,12 @@
       color: var(--muted);
     }
 
-    footer a {
-      color: var(--clear-accent);
-      text-decoration: none;
-    }
+    footer a { color: var(--clear-accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
 
-    footer a:hover {
-      text-decoration: underline;
-    }
-
-    @media (max-width: 580px) {
+    @media (max-width: 720px) {
       .mode-switch { grid-template-columns: 1fr; }
+      .visuals-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -407,8 +412,8 @@
   <div class="container">
     <header>
       <div>
-        <h1>CHAPRO Instantaneous Compression Demo</h1>
-        <p>Compare the &ldquo;Carrots&rdquo; passage as clear speech or processed in-browser via CHAPRO WebAssembly (4th-order gammatone filterbank + instantaneous compression).</p>
+        <h1>CHAPRO Instantaneous Compression vs. WDRC Demo</h1>
+        <p>Compare the &ldquo;Carrots&rdquo; passage as clear speech, 15-band gammatone instantaneous compression (<code>ciirfb</code>+<code>icmp</code>), or 8-band syllabic WDRC (<code>iirfb</code>+<code>agc</code>) running natively in your browser via WebAssembly.</p>
       </div>
       <div class="badge working" id="statusBadge">
         <span class="dot"></span>
@@ -427,21 +432,38 @@
         </button>
         <button class="mode-btn" id="btnIcmp" type="button" disabled>
           <div class="mode-title">
-            <span>Instantaneous Compression</span>
+            <span>Instantaneous Comp.</span>
             <span class="kbd">B</span>
           </div>
-          <div class="mode-sub">15-band complex gammatone filterbank + CHAPRO ICMP</div>
+          <div class="mode-sub">15-band complex gammatone + CHAPRO ICMP</div>
+        </button>
+        <button class="mode-btn" id="btnWdrc" type="button" disabled>
+          <div class="mode-title">
+            <span>WDRC / AGC</span>
+            <span class="kbd">C</span>
+          </div>
+          <div class="mode-sub">8-band real IIR filterbank + syllabic AGC</div>
         </button>
       </div>
 
-      <div class="waveform-wrap">
-        <canvas id="waveform" width="820" height="150" title="Click anywhere to seek"></canvas>
-        <div class="waveform-legend">
-          <div class="legend-items">
-            <span><span class="legend-swatch" style="background:#60a5fa;"></span>Clear Speech</span>
-            <span><span class="legend-swatch" style="background:#2dd4bf;"></span>Instantaneous Compression</span>
+      <div class="visuals-grid">
+        <div class="canvas-box">
+          <canvas id="waveform" width="600" height="175" title="Click anywhere to seek"></canvas>
+          <div class="canvas-bar">
+            <div class="legend-items">
+              <span><span class="legend-swatch" style="background:#60a5fa;"></span>Clear</span>
+              <span><span class="legend-swatch" style="background:#2dd4bf;"></span>ICMP</span>
+              <span><span class="legend-swatch" style="background:#a78bfa;"></span>WDRC</span>
+            </div>
+            <span id="clipLabel">carrots.wav</span>
           </div>
-          <span id="clipLabel">Passage: carrots.wav</span>
+        </div>
+        <div class="canvas-box">
+          <canvas id="ioCurve" width="320" height="175" title="Steady-state input/output compression curve"></canvas>
+          <div class="canvas-bar">
+            <span id="ioLabel">I/O Curve (1 kHz)</span>
+            <span style="color:#94a3b8;">0–120 dB SPL</span>
+          </div>
         </div>
       </div>
 
@@ -452,9 +474,9 @@
           <span class="time-readout" id="timeReadout">0:00.0 / 0:00.0</span>
         </div>
         <div class="transport-right">
-          <label class="toggle-label" title="Match playback RMS between Clear Speech and Instantaneous Compression for fair A/B comparison">
+          <label class="toggle-label" title="Match playback RMS across Clear, ICMP, and WDRC for fair A/B/C comparison">
             <input type="checkbox" id="chkLevelMatch" checked>
-            RMS level-match A/B
+            RMS level-match A/B/C
           </label>
           <label class="toggle-label">
             <input type="checkbox" id="chkLoop" checked>
@@ -466,23 +488,37 @@
 
     <section class="card">
       <div class="section-header">
-        <h2>CHAPRO Gammatone + ICMP Parameters</h2>
+        <h2>CHAPRO Parameters &amp; Presets</h2>
         <div class="presets">
-          <button class="preset-btn" type="button" data-gain="10" data-spl="65">Mild (10 dB)</button>
-          <button class="preset-btn" type="button" data-gain="20" data-spl="65">Default (20 dB)</button>
-          <button class="preset-btn" type="button" data-gain="35" data-spl="65">Strong (35 dB)</button>
+          <button class="preset-btn" type="button" data-gain="20" data-spl="65" data-profile="0" data-cr="2.0">Flat (20 dB)</button>
+          <button class="preset-btn" type="button" data-gain="25" data-spl="65" data-profile="1" data-cr="2.0">Mild Sloping</button>
+          <button class="preset-btn" type="button" data-gain="35" data-spl="65" data-profile="2" data-cr="2.5">Moderate Sloping</button>
+          <button class="preset-btn" type="button" data-gain="35" data-spl="65" data-profile="0" data-cr="3.0">Strong Flat (35 dB)</button>
         </div>
       </div>
 
+      <div class="control-group-title">Shared Gain &amp; Input Level</div>
       <div class="controls-grid">
         <div class="control">
-          <label for="rngGain">Max Compression Gain (G<sub>cs</sub>) <span id="valGain">20 dB</span></label>
+          <label for="rngGain">Target Gain (G<sub>cs</sub> / tkgain) <span id="valGain">20 dB</span></label>
           <input type="range" id="rngGain" min="0" max="40" step="1" value="20">
         </div>
         <div class="control">
           <label for="rngSpl">Input Level <span id="valSpl">65 dB SPL</span></label>
           <input type="range" id="rngSpl" min="45" max="85" step="1" value="65">
         </div>
+        <div class="control">
+          <label for="selProfile">Frequency Shaping Profile</label>
+          <select id="selProfile">
+            <option value="0" selected>Flat (equal gain across bands)</option>
+            <option value="1">Mild Sloping (HF emphasis, 0.5–4 kHz)</option>
+            <option value="2">Moderate Sloping (strong HF emphasis)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="control-group-title">Instantaneous Compression (ICMP)</div>
+      <div class="controls-grid">
         <div class="control">
           <label for="rngDelay">Filterbank Target Delay (g<sub>d</sub>) <span id="valDelay">4.0 ms</span></label>
           <input type="range" id="rngDelay" min="2" max="10" step="0.5" value="4">
@@ -505,31 +541,43 @@
         </div>
       </div>
 
+      <div class="control-group-title">Syllabic WDRC / AGC (iirfb + agc)</div>
+      <div class="controls-grid">
+        <div class="control wdrc-ctl">
+          <label for="rngCr">Compression Ratio (CR) <span id="valCr">2.0 : 1</span></label>
+          <input type="range" id="rngCr" min="1.0" max="4.0" step="0.1" value="2.0">
+        </div>
+        <div class="control wdrc-ctl">
+          <label for="rngAtk">Attack Time <span id="valAtk">5 ms</span></label>
+          <input type="range" id="rngAtk" min="1" max="20" step="1" value="5">
+        </div>
+        <div class="control wdrc-ctl">
+          <label for="rngRel">Release Time <span id="valRel">50 ms</span></label>
+          <input type="range" id="rngRel" min="20" max="300" step="10" value="50">
+        </div>
+      </div>
+
       <div class="metrics">
         <div class="metric">
           <div class="metric-label">Engine</div>
           <div class="metric-value" id="metVersion">—</div>
         </div>
         <div class="metric">
-          <div class="metric-label">Filterbank</div>
-          <div class="metric-value" id="metBands">—</div>
+          <div class="metric-label">ICMP Gain / DR</div>
+          <div class="metric-value" id="metIcmp">—</div>
         </div>
         <div class="metric">
-          <div class="metric-label">Insertion Gain</div>
-          <div class="metric-value" id="metGain">—</div>
+          <div class="metric-label">WDRC Gain / DR</div>
+          <div class="metric-value" id="metWdrc">—</div>
         </div>
         <div class="metric">
-          <div class="metric-label">Speech Dyn. Range</div>
-          <div class="metric-value" id="metDr">—</div>
-        </div>
-        <div class="metric">
-          <div class="metric-label">Wasm Speed</div>
+          <div class="metric-label">Wasm Speed (ICMP / WDRC)</div>
           <div class="metric-value" id="metSpeed">—</div>
         </div>
       </div>
 
       <div class="file-actions">
-        <span class="passage-note">Tip: Switch between <strong>Clear Speech (A)</strong> and <strong>Instantaneous Compression (B)</strong> while playing for seamless crossfaded A/B comparison.</span>
+        <span class="passage-note">Tip: Press <strong>Space</strong> to play/pause and <strong>A / B / C</strong> mid-sentence to crossfade between Clear, ICMP, and WDRC.</span>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <input type="file" id="fileInput" accept=".wav,audio/wav" hidden>
           <button class="btn" id="btnUpload" type="button" disabled>Load WAV&hellip;</button>

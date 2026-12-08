@@ -41,7 +41,7 @@ The objective of this library is to provide a clear, modular reference implement
 
 ### Interactive WebAssembly Demo
 
-Try the CHAPRO 4th-order gammatone filterbank + instantaneous compression (`ciirfb` / `dciirfb` + `icmp`) directly in your browser on the `"carrots"` speech passage:
+Compare **Clear Speech**, **15-band gammatone instantaneous compression** (`ciirfb` / `dciirfb` + `icmp`), and **8-band syllabic WDRC/AGC** (`iirfb` + `agc`) directly in your browser on the `"carrots"` speech passage—complete with live I/O compression curves and hearing-loss presets:
 
 - Live demo: [http://audres.org/chapro/](http://audres.org/chapro/)
 - Source & build instructions: `wasm/` (`source ~/emsdk/emsdk_env.sh && make -C wasm test`)

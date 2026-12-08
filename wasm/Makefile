@@ -11,12 +11,14 @@ FTP_DIR ?= chapro
 
 CHAPRO_SOURCES = \
 	../cha_core.c ../cha_scale.c ../db.c ../fft.c ../rfft.c \
+	../agc_prepare.c ../agc_process.c \
+	../iirfb_design.c ../iirfb_prepare.c ../iirfb_process.c \
 	../ciirfb_design.c ../ciirfb_prepare.c ../ciirfb_process.c \
 	../dciirfb_prepare.c ../dciirfb_process.c \
 	../icmp_prepare.c ../icmp_process.c \
 	main.c
 
-EXPORTS = -s EXPORTED_FUNCTIONS="['_cha_version','_wasm_process_icmp','_malloc','_free']"
+EXPORTS = -s EXPORTED_FUNCTIONS="['_cha_version','_wasm_process_icmp','_wasm_process_wdrc','_malloc','_free']"
 METHODS = -s EXPORTED_RUNTIME_METHODS="['ccall','cwrap','HEAPF32']"
 WASM_FLAGS = -s MODULARIZE=1 -s EXPORT_NAME="createChapro" -s ALLOW_MEMORY_GROWTH=1
 

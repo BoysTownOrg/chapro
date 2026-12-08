@@ -6,6 +6,7 @@
   const statusText = document.getElementById("statusText");
   const btnClear = document.getElementById("btnClear");
   const btnIcmp = document.getElementById("btnIcmp");
+  const btnWdrc = document.getElementById("btnWdrc");
   const btnPlay = document.getElementById("btnPlay");
   const btnRestart = document.getElementById("btnRestart");
   const btnUpload = document.getElementById("btnUpload");
@@ -15,49 +16,64 @@
   const chkLoop = document.getElementById("chkLoop");
   const timeReadout = document.getElementById("timeReadout");
   const clipLabel = document.getElementById("clipLabel");
+  const ioLabel = document.getElementById("ioLabel");
   const canvas = document.getElementById("waveform");
   const ctx2d = canvas.getContext("2d");
+  const ioCanvas = document.getElementById("ioCurve");
+  const ioCtx = ioCanvas.getContext("2d");
 
   const rngGain = document.getElementById("rngGain");
   const rngSpl = document.getElementById("rngSpl");
+  const selProfile = document.getElementById("selProfile");
   const rngDelay = document.getElementById("rngDelay");
   const selDs = document.getElementById("selDs");
   const selPrec = document.getElementById("selPrec");
+  const rngCr = document.getElementById("rngCr");
+  const rngAtk = document.getElementById("rngAtk");
+  const rngRel = document.getElementById("rngRel");
+
   const valGain = document.getElementById("valGain");
   const valSpl = document.getElementById("valSpl");
   const valDelay = document.getElementById("valDelay");
+  const valCr = document.getElementById("valCr");
+  const valAtk = document.getElementById("valAtk");
+  const valRel = document.getElementById("valRel");
 
   const metVersion = document.getElementById("metVersion");
-  const metBands = document.getElementById("metBands");
-  const metGain = document.getElementById("metGain");
-  const metDr = document.getElementById("metDr");
+  const metIcmp = document.getElementById("metIcmp");
+  const metWdrc = document.getElementById("metWdrc");
   const metSpeed = document.getElementById("metSpeed");
 
   // Application state
   let wasmModule = null;
   let audioCtx = null;
   let sampleRate = 24000;
-  let clearSamples = null;       // Float32Array (raw input, normalized [-1, 1])
-  let icmpRawSamples = null;     // Float32Array (raw Wasm output preserving insertion gain)
-  let clearPlayBuffer = null;    // AudioBuffer
-  let icmpPlayBuffer = null;     // AudioBuffer
+  let clearSamples = null;
+  let icmpRawSamples = null;
+  let wdrcRawSamples = null;
+  let clearPlayBuffer = null;
+  let icmpPlayBuffer = null;
+  let wdrcPlayBuffer = null;
   let currentFileName = "carrots.wav";
 
-  // Synchronized A/B playback state
-  let mode = "clear";            // "clear" | "icmp"
+  // Synchronized A/B/C playback state
+  let mode = "clear";            // "clear" | "icmp" | "wdrc"
   let isPlaying = false;
-  let playbackOffset = 0;        // seconds
+  let playbackOffset = 0;
   let playbackStartCtxTime = 0;
   let srcClear = null;
   let srcIcmp = null;
+  let srcWdrc = null;
   let gainClear = null;
   let gainIcmp = null;
+  let gainWdrc = null;
   let rafId = null;
   let reprocessTimer = null;
 
-  // Cached waveform peaks for fast canvas rendering
+  // Cached waveform envelopes
   let envClear = null;
   let envIcmp = null;
+  let envWdrc = null;
 
   function setStatus(kind, msg) {
     statusBadge.className = `badge ${kind}`;
@@ -104,7 +120,129 @@
     return p95 - p20;
   }
 
-  // Parse PCM WAV directly so exact sample rate (e.g. 24000 Hz) is preserved without resampling
+  function profileGainDb(freqHz, baseGainDb, profile) {
+    if (profile === 0 || baseGainDb <= 0) return baseGainDb;
+    let t = 0;
+    if (freqHz >= 4000) t = 1;
+    else if (freqHz > 500) t = Math.log2(freqHz / 500) / 3.0;
+    if (profile === 1) return baseGainDb * (0.35 + 0.65 * t);
+    return Math.min(60, baseGainDb * (0.20 + 1.15 * t));
+  }
+
+  function icmpOutputSpl(lin, gcs) {
+    const gcm = gcs * 0.5;
+    let g;
+    if (lin <= 0) g = gcs;
+    else if (lin <= 50) g = gcm + (gcs - gcm) * ((50 - lin) / 50);
+    else if (lin <= 100) g = gcm * ((100 - lin) / 50);
+    else g = 0;
+    const head = 120 - lin;
+    if (g > head) g = head;
+    else if (g > 90) g = 90;
+    else if (g < 0) g = 0;
+    return lin + g;
+  }
+
+  function wdrcOutputSpl(lin, tkgain, cr) {
+    const tk = 30.0;
+    const bolt = 105.0;
+    let lout;
+    if (lin <= tk) {
+      lout = lin + tkgain;
+    } else {
+      lout = tk + tkgain + (lin - tk) / cr;
+    }
+    if (lout > bolt) {
+      lout = bolt + (lout - bolt) / 10.0;
+    }
+    return Math.min(119.0, lout);
+  }
+
+  function drawIoCurve() {
+    const w = ioCanvas.width;
+    const h = ioCanvas.height;
+    const padL = 34, padR = 12, padT = 12, padB = 24;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+    const toX = (db) => padL + (db / 120) * pw;
+    const toY = (db) => padT + (1 - db / 120) * ph;
+
+    ioCtx.clearRect(0, 0, w, h);
+    ioCtx.fillStyle = "#0f172a";
+    ioCtx.fillRect(0, 0, w, h);
+
+    // Grid lines
+    ioCtx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+    ioCtx.lineWidth = 1;
+    ioCtx.fillStyle = "#94a3b8";
+    ioCtx.font = "10px -apple-system, sans-serif";
+    for (let db = 0; db <= 120; db += 30) {
+      const x = toX(db);
+      const y = toY(db);
+      ioCtx.beginPath(); ioCtx.moveTo(x, padT); ioCtx.lineTo(x, padT + ph); ioCtx.stroke();
+      ioCtx.beginPath(); ioCtx.moveTo(padL, y); ioCtx.lineTo(padL + pw, y); ioCtx.stroke();
+      ioCtx.textAlign = "center";
+      ioCtx.fillText(`${db}`, x, h - 8);
+      ioCtx.textAlign = "right";
+      ioCtx.fillText(`${db}`, padL - 5, y + 3);
+    }
+
+    // Unity diagonal (Clear Speech)
+    ioCtx.save();
+    ioCtx.setLineDash([4, 4]);
+    ioCtx.strokeStyle = "rgba(96, 165, 250, 0.55)";
+    ioCtx.lineWidth = 1.5;
+    ioCtx.beginPath();
+    ioCtx.moveTo(toX(0), toY(0));
+    ioCtx.lineTo(toX(120), toY(120));
+    ioCtx.stroke();
+    ioCtx.restore();
+
+    const baseGain = parseFloat(rngGain.value);
+    const inputSpl = parseFloat(rngSpl.value);
+    const profile = parseInt(selProfile.value, 10);
+    const cr = parseFloat(rngCr.value);
+    const refFreq = profile === 0 ? 1000 : 4000;
+    const bandGain = profileGainDb(refFreq, baseGain, profile);
+    ioLabel.textContent = profile === 0 ? "I/O Curve (Flat)" : "I/O Curve (at 4 kHz)";
+
+    // Current input SPL vertical guide
+    ioCtx.save();
+    ioCtx.setLineDash([2, 3]);
+    ioCtx.strokeStyle = "rgba(248, 250, 252, 0.45)";
+    ioCtx.lineWidth = 1;
+    ioCtx.beginPath();
+    ioCtx.moveTo(toX(inputSpl), padT);
+    ioCtx.lineTo(toX(inputSpl), padT + ph);
+    ioCtx.stroke();
+    ioCtx.restore();
+
+    const plotCurve = (fn, color, lineW) => {
+      ioCtx.strokeStyle = color;
+      ioCtx.lineWidth = lineW;
+      ioCtx.beginPath();
+      for (let db = 0; db <= 120; db += 2) {
+        const yv = Math.max(0, Math.min(120, fn(db)));
+        if (db === 0) ioCtx.moveTo(toX(db), toY(yv));
+        else ioCtx.lineTo(toX(db), toY(yv));
+      }
+      ioCtx.stroke();
+    };
+
+    plotCurve((d) => wdrcOutputSpl(d, bandGain, cr), mode === "wdrc" ? "#a78bfa" : "rgba(167,139,250,0.65)", mode === "wdrc" ? 2.5 : 1.7);
+    plotCurve((d) => icmpOutputSpl(d, bandGain), mode === "icmp" ? "#2dd4bf" : "rgba(45,212,191,0.7)", mode === "icmp" ? 2.5 : 1.7);
+
+    // Operating-point dots at current input SPL
+    const dot = (x, y, color) => {
+      ioCtx.fillStyle = color;
+      ioCtx.beginPath();
+      ioCtx.arc(x, y, 3.5, 0, Math.PI * 2);
+      ioCtx.fill();
+    };
+    dot(toX(inputSpl), toY(Math.min(120, icmpOutputSpl(inputSpl, bandGain))), "#2dd4bf");
+    dot(toX(inputSpl), toY(Math.min(120, wdrcOutputSpl(inputSpl, bandGain, cr))), "#a78bfa");
+  }
+
   function parseWavArrayBuffer(arrayBuffer) {
     const view = new DataView(arrayBuffer);
     if (view.byteLength < 44) throw new Error("WAV file too small");
@@ -114,14 +252,8 @@
       throw new Error("Unsupported file format (expected PCM WAV)");
     }
 
-    let audioFormat = 1;
-    let numChannels = 1;
-    let sr = 24000;
-    let bitsPerSample = 16;
-    let dataOffset = -1;
-    let dataSize = 0;
-
-    let offset = 12;
+    let audioFormat = 1, numChannels = 1, sr = 24000, bitsPerSample = 16;
+    let dataOffset = -1, dataSize = 0, offset = 12;
     while (offset + 8 <= view.byteLength) {
       const id = String.fromCharCode(
         view.getUint8(offset), view.getUint8(offset + 1),
@@ -150,19 +282,14 @@
       let sum = 0;
       for (let ch = 0; ch < numChannels; ch++) {
         const pos = dataOffset + (i * numChannels + ch) * bytesPerSample;
-        if (audioFormat === 3 && bitsPerSample === 32) {
-          sum += view.getFloat32(pos, true);
-        } else if (audioFormat === 1 && bitsPerSample === 16) {
-          sum += view.getInt16(pos, true) / 32768.0;
-        } else if (audioFormat === 1 && bitsPerSample === 24) {
+        if (audioFormat === 3 && bitsPerSample === 32) sum += view.getFloat32(pos, true);
+        else if (audioFormat === 1 && bitsPerSample === 16) sum += view.getInt16(pos, true) / 32768.0;
+        else if (audioFormat === 1 && bitsPerSample === 24) {
           let val = view.getUint8(pos) | (view.getUint8(pos + 1) << 8) | (view.getUint8(pos + 2) << 16);
           if (val & 0x800000) val |= ~0xffffff;
           sum += val / 8388608.0;
-        } else if (audioFormat === 1 && bitsPerSample === 32) {
-          sum += view.getInt32(pos, true) / 2147483648.0;
-        } else {
-          throw new Error(`Unsupported WAV encoding (format=${audioFormat}, bits=${bitsPerSample})`);
-        }
+        } else if (audioFormat === 1 && bitsPerSample === 32) sum += view.getInt32(pos, true) / 2147483648.0;
+        else throw new Error(`Unsupported WAV encoding (format=${audioFormat}, bits=${bitsPerSample})`);
       }
       out[i] = sum / numChannels;
     }
@@ -203,93 +330,107 @@
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioCtx();
     }
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
     return audioCtx;
   }
 
   function getScaledPlaybackArrays() {
-    const clear = new Float32Array(clearSamples.length);
-    const icmp = new Float32Array(icmpRawSamples.length);
+    const n = clearSamples.length;
+    const clear = new Float32Array(n);
+    const icmp = new Float32Array(n);
+    const wdrc = new Float32Array(n);
 
     if (chkLevelMatch.checked) {
-      // Match compressed RMS to clear speech RMS, then apply identical safe headroom to both
       const rmsClear = computeRms(clearSamples);
-      const rmsIcmp = computeRms(icmpRawSamples);
-      const matchScale = rmsIcmp > 1e-12 ? rmsClear / rmsIcmp : 1.0;
+      const sIcmp = computeRms(icmpRawSamples) > 1e-12 ? rmsClear / computeRms(icmpRawSamples) : 1.0;
+      const sWdrc = computeRms(wdrcRawSamples) > 1e-12 ? rmsClear / computeRms(wdrcRawSamples) : 1.0;
 
-      let maxPeak = Math.max(computePeak(clearSamples), computePeak(icmpRawSamples) * matchScale);
+      const maxPeak = Math.max(
+        computePeak(clearSamples),
+        computePeak(icmpRawSamples) * sIcmp,
+        computePeak(wdrcRawSamples) * sWdrc
+      );
       const headroom = maxPeak > 0.95 ? 0.95 / maxPeak : 1.0;
 
-      for (let i = 0; i < clear.length; i++) {
+      for (let i = 0; i < n; i++) {
         clear[i] = clearSamples[i] * headroom;
-        icmp[i] = icmpRawSamples[i] * matchScale * headroom;
+        icmp[i] = icmpRawSamples[i] * sIcmp * headroom;
+        wdrc[i] = wdrcRawSamples[i] * sWdrc * headroom;
       }
     } else {
-      // Preserve relative insertion gain while preventing digital clipping on either stream
-      const maxPeak = Math.max(computePeak(clearSamples), computePeak(icmpRawSamples));
+      const maxPeak = Math.max(
+        computePeak(clearSamples),
+        computePeak(icmpRawSamples),
+        computePeak(wdrcRawSamples)
+      );
       const headroom = maxPeak > 0.95 ? 0.95 / maxPeak : 1.0;
-      for (let i = 0; i < clear.length; i++) {
+      for (let i = 0; i < n; i++) {
         clear[i] = clearSamples[i] * headroom;
         icmp[i] = icmpRawSamples[i] * headroom;
+        wdrc[i] = wdrcRawSamples[i] * headroom;
       }
     }
-    return { clear, icmp };
+    return { clear, icmp, wdrc };
   }
 
-  function buildEnvelopes(clearArr, icmpArr) {
+  function buildEnvelopes(clearArr, icmpArr, wdrcArr) {
     const bins = canvas.width;
     const step = clearArr.length / bins;
     const eC = new Float32Array(bins);
     const eI = new Float32Array(bins);
+    const eW = new Float32Array(bins);
     let maxVal = 1e-6;
 
     for (let b = 0; b < bins; b++) {
       const s0 = Math.floor(b * step);
       const s1 = Math.min(clearArr.length, Math.floor((b + 1) * step));
-      let pC = 0;
-      let pI = 0;
+      let pC = 0, pI = 0, pW = 0;
       for (let i = s0; i < s1; i++) {
         const aC = Math.abs(clearArr[i]);
         const aI = Math.abs(icmpArr[i]);
+        const aW = Math.abs(wdrcArr[i]);
         if (aC > pC) pC = aC;
         if (aI > pI) pI = aI;
+        if (aW > pW) pW = aW;
       }
-      eC[b] = pC;
-      eI[b] = pI;
+      eC[b] = pC; eI[b] = pI; eW[b] = pW;
       if (pC > maxVal) maxVal = pC;
       if (pI > maxVal) maxVal = pI;
+      if (pW > maxVal) maxVal = pW;
     }
 
     for (let b = 0; b < bins; b++) {
       eC[b] /= maxVal;
       eI[b] /= maxVal;
+      eW[b] /= maxVal;
     }
     envClear = eC;
     envIcmp = eI;
+    envWdrc = eW;
   }
 
   function rebuildAudioBuffers(preservePlayback = true) {
-    if (!clearSamples || !icmpRawSamples) return;
+    if (!clearSamples || !icmpRawSamples || !wdrcRawSamples) return;
     const wasPlaying = isPlaying;
     const savedOffset = getCurrentTime();
     if (wasPlaying) stopSourcesOnly();
 
-    const { clear, icmp } = getScaledPlaybackArrays();
-    buildEnvelopes(clear, icmp);
+    const { clear, icmp, wdrc } = getScaledPlaybackArrays();
+    buildEnvelopes(clear, icmp, wdrc);
 
     if (audioCtx) {
       clearPlayBuffer = audioCtx.createBuffer(1, clear.length, sampleRate);
       clearPlayBuffer.copyToChannel(clear, 0);
       icmpPlayBuffer = audioCtx.createBuffer(1, icmp.length, sampleRate);
       icmpPlayBuffer.copyToChannel(icmp, 0);
+      wdrcPlayBuffer = audioCtx.createBuffer(1, wdrc.length, sampleRate);
+      wdrcPlayBuffer.copyToChannel(wdrc, 0);
     } else {
-      clearPlayBuffer = null;
-      icmpPlayBuffer = null;
+      clearPlayBuffer = icmpPlayBuffer = wdrcPlayBuffer = null;
     }
 
     drawWaveform();
+    drawIoCurve();
     updateTimeDisplay();
 
     if (preservePlayback && wasPlaying) {
@@ -297,48 +438,60 @@
     }
   }
 
-  function runChaproIcmp() {
+  function runChaproProcessing() {
     if (!wasmModule || !clearSamples) return;
-    setStatus("working", "Processing with CHAPRO Wasm…");
+    setStatus("working", "Processing ICMP + WDRC…");
 
     const gainDb = parseFloat(rngGain.value);
     const inputSpl = parseFloat(rngSpl.value);
+    const profile = parseInt(selProfile.value, 10);
     const delayMs = parseFloat(rngDelay.value);
     const ds = parseInt(selDs.value, 10);
     const useDouble = parseInt(selPrec.value, 10);
+    const cr = parseFloat(rngCr.value);
+    const atkMs = parseFloat(rngAtk.value);
+    const relMs = parseFloat(rngRel.value);
 
     const n = clearSamples.length;
     const inPtr = wasmModule._malloc(n * 4);
-    const outPtr = wasmModule._malloc(n * 4);
+    const outIcmpPtr = wasmModule._malloc(n * 4);
+    const outWdrcPtr = wasmModule._malloc(n * 4);
 
     try {
       wasmModule.HEAPF32.set(clearSamples, inPtr >> 2);
-      const t0 = performance.now();
-      const nc = wasmModule._wasm_process_icmp(
-        inPtr, outPtr, n, sampleRate, inputSpl, gainDb, delayMs, ds, useDouble
-      );
-      const elapsedMs = performance.now() - t0;
 
-      if (nc <= 0) {
-        throw new Error(`CHAPRO returned error code ${nc}`);
-      }
+      const t0 = performance.now();
+      const ncIcmp = wasmModule._wasm_process_icmp(
+        inPtr, outIcmpPtr, n, sampleRate, inputSpl, gainDb, delayMs, ds, useDouble, profile
+      );
+      const tIcmpMs = performance.now() - t0;
+      if (ncIcmp <= 0) throw new Error(`CHAPRO ICMP error ${ncIcmp}`);
+
+      const t1 = performance.now();
+      const ncWdrc = wasmModule._wasm_process_wdrc(
+        inPtr, outWdrcPtr, n, sampleRate, inputSpl, gainDb, atkMs, relMs, cr, profile
+      );
+      const tWdrcMs = performance.now() - t1;
+      if (ncWdrc <= 0) throw new Error(`CHAPRO WDRC error ${ncWdrc}`);
 
       icmpRawSamples = new Float32Array(n);
-      icmpRawSamples.set(wasmModule.HEAPF32.subarray(outPtr >> 2, (outPtr >> 2) + n));
+      icmpRawSamples.set(wasmModule.HEAPF32.subarray(outIcmpPtr >> 2, (outIcmpPtr >> 2) + n));
 
-      // Compute telemetry
+      wdrcRawSamples = new Float32Array(n);
+      wdrcRawSamples.set(wasmModule.HEAPF32.subarray(outWdrcPtr >> 2, (outWdrcPtr >> 2) + n));
+
+      // Telemetry
       const durSec = n / sampleRate;
-      const speedRatio = durSec / Math.max(elapsedMs / 1000, 1e-4);
       const rmsIn = computeRms(clearSamples);
-      const rmsOut = computeRms(icmpRawSamples);
-      const insGainDb = 20 * Math.log10(Math.max(rmsOut, 1e-20) / Math.max(rmsIn, 1e-20));
+      const gIcmp = 20 * Math.log10(Math.max(computeRms(icmpRawSamples), 1e-20) / Math.max(rmsIn, 1e-20));
+      const gWdrc = 20 * Math.log10(Math.max(computeRms(wdrcRawSamples), 1e-20) / Math.max(rmsIn, 1e-20));
       const drIn = frameDynamicRangeDb(clearSamples, sampleRate);
-      const drOut = frameDynamicRangeDb(icmpRawSamples, sampleRate);
+      const drIcmp = frameDynamicRangeDb(icmpRawSamples, sampleRate);
+      const drWdrc = frameDynamicRangeDb(wdrcRawSamples, sampleRate);
 
-      metBands.textContent = `${nc} bands (${useDouble ? "f64" : "f32"})`;
-      metGain.textContent = `${insGainDb >= 0 ? "+" : ""}${insGainDb.toFixed(1)} dB`;
-      metDr.textContent = `${drIn.toFixed(1)} → ${drOut.toFixed(1)} dB`;
-      metSpeed.textContent = `${elapsedMs.toFixed(0)} ms (${speedRatio.toFixed(1)}× RT)`;
+      metIcmp.textContent = `${gIcmp >= 0 ? "+" : ""}${gIcmp.toFixed(1)} dB | ${drIn.toFixed(1)}→${drIcmp.toFixed(1)} dB`;
+      metWdrc.textContent = `${gWdrc >= 0 ? "+" : ""}${gWdrc.toFixed(1)} dB | ${drIn.toFixed(1)}→${drWdrc.toFixed(1)} dB`;
+      metSpeed.textContent = `${(durSec / Math.max(tIcmpMs / 1000, 1e-4)).toFixed(0)}× / ${(durSec / Math.max(tWdrcMs / 1000, 1e-4)).toFixed(0)}× RT`;
 
       rebuildAudioBuffers(true);
       setStatus("ready", "Ready");
@@ -347,7 +500,8 @@
       setStatus("error", `Processing error: ${err.message}`);
     } finally {
       wasmModule._free(inPtr);
-      wasmModule._free(outPtr);
+      wasmModule._free(outIcmpPtr);
+      wasmModule._free(outWdrcPtr);
     }
   }
 
@@ -359,28 +513,23 @@
     const dur = getDuration();
     if (!dur) return 0;
     if (!isPlaying || !audioCtx) return Math.min(playbackOffset, dur);
-    const elapsed = audioCtx.currentTime - playbackStartCtxTime;
-    const t = playbackOffset + elapsed;
+    const t = playbackOffset + (audioCtx.currentTime - playbackStartCtxTime);
     return chkLoop.checked ? (t % dur) : Math.min(t, dur);
   }
 
   function stopSourcesOnly() {
-    if (srcClear) {
-      try { srcClear.onended = null; srcClear.stop(); srcClear.disconnect(); } catch (_) {}
-      srcClear = null;
+    for (const src of [srcClear, srcIcmp, srcWdrc]) {
+      if (src) {
+        try { src.onended = null; src.stop(); src.disconnect(); } catch (_) {}
+      }
     }
-    if (srcIcmp) {
-      try { srcIcmp.onended = null; srcIcmp.stop(); srcIcmp.disconnect(); } catch (_) {}
-      srcIcmp = null;
+    for (const g of [gainClear, gainIcmp, gainWdrc]) {
+      if (g) {
+        try { g.disconnect(); } catch (_) {}
+      }
     }
-    if (gainClear) {
-      try { gainClear.disconnect(); } catch (_) {}
-      gainClear = null;
-    }
-    if (gainIcmp) {
-      try { gainIcmp.disconnect(); } catch (_) {}
-      gainIcmp = null;
-    }
+    srcClear = srcIcmp = srcWdrc = null;
+    gainClear = gainIcmp = gainWdrc = null;
     isPlaying = false;
     if (rafId) {
       cancelAnimationFrame(rafId);
@@ -389,14 +538,16 @@
   }
 
   function startPlayback(offsetSec) {
-    if (!clearSamples || !icmpRawSamples) return;
+    if (!clearSamples || !icmpRawSamples || !wdrcRawSamples) return;
     const ctx = ensureAudioCtx();
-    if (!clearPlayBuffer || !icmpPlayBuffer) {
-      const { clear, icmp } = getScaledPlaybackArrays();
+    if (!clearPlayBuffer || !icmpPlayBuffer || !wdrcPlayBuffer) {
+      const { clear, icmp, wdrc } = getScaledPlaybackArrays();
       clearPlayBuffer = ctx.createBuffer(1, clear.length, sampleRate);
       clearPlayBuffer.copyToChannel(clear, 0);
       icmpPlayBuffer = ctx.createBuffer(1, icmp.length, sampleRate);
       icmpPlayBuffer.copyToChannel(icmp, 0);
+      wdrcPlayBuffer = ctx.createBuffer(1, wdrc.length, sampleRate);
+      wdrcPlayBuffer.copyToChannel(wdrc, 0);
     }
 
     stopSourcesOnly();
@@ -406,22 +557,27 @@
 
     srcClear = ctx.createBufferSource();
     srcIcmp = ctx.createBufferSource();
+    srcWdrc = ctx.createBufferSource();
     srcClear.buffer = clearPlayBuffer;
     srcIcmp.buffer = icmpPlayBuffer;
-    srcClear.loop = chkLoop.checked;
-    srcIcmp.loop = chkLoop.checked;
+    srcWdrc.buffer = wdrcPlayBuffer;
+    srcClear.loop = srcIcmp.loop = srcWdrc.loop = chkLoop.checked;
 
     gainClear = ctx.createGain();
     gainIcmp = ctx.createGain();
+    gainWdrc = ctx.createGain();
     gainClear.gain.value = mode === "clear" ? 1.0 : 0.0;
     gainIcmp.gain.value = mode === "icmp" ? 1.0 : 0.0;
+    gainWdrc.gain.value = mode === "wdrc" ? 1.0 : 0.0;
 
     srcClear.connect(gainClear).connect(ctx.destination);
     srcIcmp.connect(gainIcmp).connect(ctx.destination);
+    srcWdrc.connect(gainWdrc).connect(ctx.destination);
 
     const startAt = ctx.currentTime + 0.01;
     srcClear.start(startAt, playbackOffset);
     srcIcmp.start(startAt, playbackOffset);
+    srcWdrc.start(startAt, playbackOffset);
     playbackStartCtxTime = startAt;
     isPlaying = true;
     btnPlay.textContent = "Pause";
@@ -458,18 +614,21 @@
     mode = nextMode;
     btnClear.classList.toggle("active-clear", mode === "clear");
     btnIcmp.classList.toggle("active-icmp", mode === "icmp");
+    btnWdrc.classList.toggle("active-wdrc", mode === "wdrc");
 
-    // Smooth 20 ms crossfade if currently playing
-    if (isPlaying && audioCtx && gainClear && gainIcmp) {
+    const dlLabel = mode === "wdrc" ? "Download WDRC WAV" : "Download ICMP WAV";
+    btnDownload.textContent = dlLabel;
+
+    if (isPlaying && audioCtx && gainClear && gainIcmp && gainWdrc) {
       const now = audioCtx.currentTime;
-      gainClear.gain.cancelScheduledValues(now);
-      gainIcmp.gain.cancelScheduledValues(now);
-      gainClear.gain.setValueAtTime(gainClear.gain.value, now);
-      gainIcmp.gain.setValueAtTime(gainIcmp.gain.value, now);
-      gainClear.gain.linearRampToValueAtTime(mode === "clear" ? 1.0 : 0.0, now + 0.02);
-      gainIcmp.gain.linearRampToValueAtTime(mode === "icmp" ? 1.0 : 0.0, now + 0.02);
+      for (const [gn, active] of [[gainClear, mode === "clear"], [gainIcmp, mode === "icmp"], [gainWdrc, mode === "wdrc"]]) {
+        gn.gain.cancelScheduledValues(now);
+        gn.gain.setValueAtTime(gn.gain.value, now);
+        gn.gain.linearRampToValueAtTime(active ? 1.0 : 0.0, now + 0.02);
+      }
     }
     drawWaveform();
+    drawIoCurve();
   }
 
   function updateTimeDisplay() {
@@ -484,35 +643,34 @@
     ctx2d.fillStyle = "#0f172a";
     ctx2d.fillRect(0, 0, w, h);
 
-    // Center line
     ctx2d.strokeStyle = "rgba(148, 163, 184, 0.2)";
     ctx2d.beginPath();
     ctx2d.moveTo(0, mid);
     ctx2d.lineTo(w, mid);
     ctx2d.stroke();
 
-    if (!envClear || !envIcmp) return;
+    if (!envClear || !envIcmp || !envWdrc) return;
 
     const drawEnv = (env, color) => {
       ctx2d.fillStyle = color;
       for (let x = 0; x < w; x++) {
         const amp = env[x] * (h * 0.44);
-        if (amp > 0.5) {
-          ctx2d.fillRect(x, mid - amp, 1, amp * 2);
-        }
+        if (amp > 0.5) ctx2d.fillRect(x, mid - amp, 1, amp * 2);
       }
     };
 
-    // Draw inactive trace softly behind active trace
-    if (mode === "clear") {
-      drawEnv(envIcmp, "rgba(45, 212, 191, 0.28)");
-      drawEnv(envClear, "rgba(96, 165, 250, 0.90)");
-    } else {
-      drawEnv(envClear, "rgba(96, 165, 250, 0.28)");
-      drawEnv(envIcmp, "rgba(45, 212, 191, 0.92)");
+    const traces = [
+      ["clear", envClear, "rgba(96, 165, 250, 0.90)", "rgba(96, 165, 250, 0.20)"],
+      ["icmp",  envIcmp,  "rgba(45, 212, 191, 0.92)", "rgba(45, 212, 191, 0.20)"],
+      ["wdrc",  envWdrc,  "rgba(167, 139, 250, 0.92)", "rgba(167, 139, 250, 0.20)"],
+    ];
+    for (const [k, env, , bgColor] of traces) {
+      if (k !== mode) drawEnv(env, bgColor);
+    }
+    for (const [k, env, fgColor] of traces) {
+      if (k === mode) drawEnv(env, fgColor);
     }
 
-    // Playhead
     const dur = getDuration();
     if (dur > 0) {
       const px = (getCurrentTime() / dur) * w;
@@ -521,24 +679,26 @@
     }
   }
 
-  function scheduleReprocess() {
+  function updateReadouts() {
     valGain.textContent = `${rngGain.value} dB`;
     valSpl.textContent = `${rngSpl.value} dB SPL`;
     valDelay.textContent = `${parseFloat(rngDelay.value).toFixed(1)} ms`;
+    valCr.textContent = `${parseFloat(rngCr.value).toFixed(1)} : 1`;
+    valAtk.textContent = `${rngAtk.value} ms`;
+    valRel.textContent = `${rngRel.value} ms`;
+  }
 
+  function scheduleReprocess() {
+    updateReadouts();
+    drawIoCurve();
     if (reprocessTimer) clearTimeout(reprocessTimer);
-    reprocessTimer = setTimeout(() => {
-      runChaproIcmp();
-    }, 120);
+    reprocessTimer = setTimeout(() => runChaproProcessing(), 130);
   }
 
   function enableUi() {
-    btnClear.disabled = false;
-    btnIcmp.disabled = false;
-    btnPlay.disabled = false;
-    btnRestart.disabled = false;
-    btnUpload.disabled = false;
-    btnDownload.disabled = false;
+    for (const el of [btnClear, btnIcmp, btnWdrc, btnPlay, btnRestart, btnUpload, btnDownload]) {
+      el.disabled = false;
+    }
   }
 
   async function loadAudioFromBuffer(arrayBuffer, fileName) {
@@ -548,13 +708,14 @@
     clearSamples = parsed.samples;
     currentFileName = fileName;
     playbackOffset = 0;
-    clipLabel.textContent = `Passage: ${fileName} (${(clearSamples.length / sampleRate).toFixed(1)} s @ ${(sampleRate / 1000).toFixed(1)} kHz)`;
-    runChaproIcmp();
+    clipLabel.textContent = `${fileName} (${(clearSamples.length / sampleRate).toFixed(1)} s @ ${(sampleRate / 1000).toFixed(1)} kHz)`;
+    runChaproProcessing();
   }
 
   // Event listeners
   btnClear.addEventListener("click", () => setMode("clear"));
   btnIcmp.addEventListener("click", () => setMode("icmp"));
+  btnWdrc.addEventListener("click", () => setMode("wdrc"));
 
   btnPlay.addEventListener("click", () => {
     if (isPlaying) pausePlayback();
@@ -564,16 +725,14 @@
   btnRestart.addEventListener("click", () => {
     playbackOffset = 0;
     if (isPlaying) startPlayback(0);
-    else {
-      updateTimeDisplay();
-      drawWaveform();
-    }
+    else { updateTimeDisplay(); drawWaveform(); }
   });
 
   chkLevelMatch.addEventListener("change", () => rebuildAudioBuffers(true));
   chkLoop.addEventListener("change", () => {
-    if (srcClear) srcClear.loop = chkLoop.checked;
-    if (srcIcmp) srcIcmp.loop = chkLoop.checked;
+    for (const src of [srcClear, srcIcmp, srcWdrc]) {
+      if (src) src.loop = chkLoop.checked;
+    }
   });
 
   canvas.addEventListener("click", (ev) => {
@@ -581,22 +740,20 @@
     if (!dur) return;
     const rect = canvas.getBoundingClientRect();
     const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-    const targetSec = frac * dur;
-    playbackOffset = targetSec;
-    if (isPlaying) startPlayback(targetSec);
-    else {
-      updateTimeDisplay();
-      drawWaveform();
-    }
+    playbackOffset = frac * dur;
+    if (isPlaying) startPlayback(playbackOffset);
+    else { updateTimeDisplay(); drawWaveform(); }
   });
 
-  [rngGain, rngSpl, rngDelay].forEach((el) => el.addEventListener("input", scheduleReprocess));
-  [selDs, selPrec].forEach((el) => el.addEventListener("change", scheduleReprocess));
+  [rngGain, rngSpl, rngDelay, rngCr, rngAtk, rngRel].forEach((el) => el.addEventListener("input", scheduleReprocess));
+  [selProfile, selDs, selPrec].forEach((el) => el.addEventListener("change", scheduleReprocess));
 
   document.querySelectorAll(".preset-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       rngGain.value = btn.dataset.gain;
       rngSpl.value = btn.dataset.spl;
+      selProfile.value = btn.dataset.profile;
+      rngCr.value = btn.dataset.cr;
       scheduleReprocess();
     });
   });
@@ -607,8 +764,7 @@
     if (!file) return;
     try {
       setStatus("working", `Loading ${file.name}…`);
-      const buf = await file.arrayBuffer();
-      await loadAudioFromBuffer(buf, file.name);
+      await loadAudioFromBuffer(await file.arrayBuffer(), file.name);
     } catch (err) {
       console.error(err);
       setStatus("error", err.message);
@@ -618,21 +774,22 @@
   });
 
   btnDownload.addEventListener("click", () => {
-    if (!icmpRawSamples) return;
-    const { icmp } = getScaledPlaybackArrays();
-    const blob = encodeWav16(icmp, sampleRate);
+    if (!icmpRawSamples || !wdrcRawSamples) return;
+    const { icmp, wdrc } = getScaledPlaybackArrays();
+    const isWdrc = mode === "wdrc";
+    const blob = encodeWav16(isWdrc ? wdrc : icmp, sampleRate);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const base = currentFileName.replace(/\.wav$/i, "");
     a.href = url;
-    a.download = `${base}_icmp_${rngGain.value}dB.wav`;
+    a.download = `${base}_${isWdrc ? "wdrc" : "icmp"}_${rngGain.value}dB.wav`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   });
 
-  // Keyboard shortcuts: Space = Play/Pause, A/1 = Clear Speech, B/2 = Instantaneous Compression
+  // Keyboard shortcuts: Space = Play/Pause, A/1 = Clear, B/2 = ICMP, C/3 = WDRC
   document.addEventListener("keydown", (ev) => {
     if (ev.target && ["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName)) return;
     if (ev.code === "Space") {
@@ -642,12 +799,15 @@
       if (!btnClear.disabled) setMode("clear");
     } else if (ev.key === "b" || ev.key === "B" || ev.key === "2") {
       if (!btnIcmp.disabled) setMode("icmp");
+    } else if (ev.key === "c" || ev.key === "C" || ev.key === "3") {
+      if (!btnWdrc.disabled) setMode("wdrc");
     }
   });
 
-  // Initialize on page load
   async function init() {
     try {
+      updateReadouts();
+      drawIoCurve();
       if (typeof createChapro !== "function") {
         throw new Error("chapro.js failed to load");
       }
@@ -662,6 +822,7 @@
       const wavBuf = await resp.arrayBuffer();
 
       enableUi();
+      setMode("clear");
       await loadAudioFromBuffer(wavBuf, "carrots.wav");
     } catch (err) {
       console.error(err);

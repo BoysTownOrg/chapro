@@ -1,10 +1,15 @@
 /* version.h */
 
-#define VER     "CHAPro version 0.44, 3-Dec-26"
+#define VER     "CHAPro version 0.45, 8-Dec-26"
 #define NOTICE	"Copyright 2005-2026 Boys Town National Research Hospital"
 #define RIGHTS	"Non-profit redistribution permitted."
 
 /**************************** change log **********************************
+0.45 - 8-Dec-26
+> Added interactive 3-mode (Clear / ICMP / WDRC) Wasm web app (audres.org/chapro)
+> Added golden DSP regression checks (impulse peak delay & steady-state levels)
+> Added Node.js Wasm verification and ASan/UBSan jobs to CI
+> Guarded verbose library prints behind CHA_VERBOSE and added O(1) ring buffer to iirfb
 0.44 - 3-Dec-26
 > Modernized CMake build, Python bindings (GammatoneICMP & WDRC), and CI (Linux/macOS/Windows)
 > Fixed icmp divisor allocation, chunk-boundary phase continuity, and AFC re-entrancy

@@ -54,3 +54,21 @@ jobs:
     - name: Run CTest under ASan + UBSan
       working-directory: ${{ github.workspace }}/build-san
       run: ctest --output-on-failure
+
+  wasm-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout CHAPRO
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Syntax-check Wasm web app and run Node.js Wasm test
+      working-directory: ${{ github.workspace }}/wasm
+      run: |
+        node --check app.js
+        node test_wasm.mjs

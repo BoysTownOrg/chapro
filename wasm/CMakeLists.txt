@@ -25,7 +25,7 @@ target_include_directories(chapro_wasm PRIVATE ../)
 
 # Emscripten specific link options
 target_link_options(chapro_wasm PRIVATE
-    "-s" "EXPORTED_FUNCTIONS=['_cha_version','_wasm_process_icmp','_malloc','_free']"
+    "-s" "EXPORTED_FUNCTIONS=['_cha_version','_wasm_process_icmp','_wasm_process_wdrc','_malloc','_free']"
     "-s" "EXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPF32']"
     "-s" "MODULARIZE=1"
     "-s" "EXPORT_NAME='createChapro'"

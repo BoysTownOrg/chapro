@@ -136,6 +136,90 @@ test_wdrc(void)
         fprintf(stderr, "FAIL: IIR+AGC compression too small (%.2f dB)\n", iir_gain_lo - iir_gain_hi);
         return 1;
     }
+    /* Golden steady-state regression anchors (catch unintended gain/filterbank shifts) */
+    if (fabs(fir_lo - 51.71) > 0.25 || fabs(fir_hi - 71.60) > 0.25) {
+        fprintf(stderr, "FAIL: FIR+AGC golden drift (got %.2f / %.2f dB)\n", fir_lo, fir_hi);
+        return 1;
+    }
+    if (fabs(iir_lo - 55.47) > 0.30 || fabs(iir_hi - 75.85) > 0.30) {
+        fprintf(stderr, "FAIL: IIR+AGC golden drift (got %.2f / %.2f dB)\n", iir_lo, iir_hi);
+        return 1;
+    }
+    return 0;
+}
+
+static int
+test_impulse_delays(void)
+{
+    /* Verify exact peak-delay alignment and positive polarity for ciirfb and iirfb */
+    static const double sr = 24000.0;
+    static const int cs = 32;
+    static const int nsamp = 512;
+    int nk = nsamp / cs;
+    int i, peak_ciir = 0, peak_iir = 0;
+    float x[512] = {0}, y_ciir[512] = {0}, y_iir[512] = {0};
+    float max_ciir = -1e9f, max_iir = -1e9f;
+
+    x[0] = 1.0f;
+
+    /* 1. Complex gammatone filterbank (ciirfb, target delay = 4.0 ms = 96 samples) */
+    {
+        void *cp[NPTR] = {0};
+        double fc[CLS_MXCH] = {0}, bw[CLS_MXCH] = {0};
+        float z[CLS_MXCH * 8] = {0}, p[CLS_MXCH * 8] = {0}, g[CLS_MXCH * 2] = {0};
+        int d[CLS_MXCH] = {0};
+        int nm = 5, po = 3, nh = (int) floor(log2(sr / 2000.0) * po);
+        int nc = nm + nh;
+        double lfbw = 1000.0 / nm;
+        for (i = 0; i < nm - 1; i++) { fc[i] = lfbw * (i + 1); bw[i] = lfbw; }
+        fc[nm - 1] = 1000.0;
+        bw[nm - 1] = 1000.0 * (pow(2.0, 0.5 / po) - (nm - 0.5) / nm);
+        for (i = nm; i < nc; i++) {
+            fc[i] = 1000.0 * pow(2.0, (i - nm + 1.0) / po);
+            bw[i] = 1000.0 * (pow(2.0, (i - nm + 1.5) / po) - pow(2.0, (i - nm + 0.5) / po));
+        }
+        cha_ciirfb_design(z, p, g, d, nc, fc, bw, sr, 4.0);
+        cha_ciirfb_prepare(cp, z, p, g, d, nc, 4, sr, cs);
+        for (i = 0; i < nk; i++) {
+            float *cb = CHA_CB;
+            cha_ciirfb_analyze(cp, x + i * cs, cb, cs);
+            cha_ciirfb_synthesize(cp, cb, y_ciir + i * cs, cs);
+        }
+        cha_cleanup(cp);
+    }
+
+    /* 2. Real IIR filterbank (iirfb, target delay = 2.5 ms = 60 samples) */
+    {
+        void *cp[NPTR] = {0};
+        double cross_freq[7] = {317.1666, 502.9734, 797.6319, 1264.9, 2005.9, 3181.1, 5044.7};
+        float z[64] = {0}, p[64] = {0}, g[16] = {0};
+        int d[16] = {0};
+        float cb[32 * 8 * 2];
+        cha_iirfb_design(z, p, g, d, cross_freq, 8, 4, sr, 2.5);
+        cha_iirfb_prepare(cp, z, p, g, d, 8, 4, sr, cs);
+        for (i = 0; i < nk; i++) {
+            cha_iirfb_analyze(cp, x + i * cs, cb, cs);
+            cha_iirfb_synthesize(cp, cb, y_iir + i * cs, cs);
+        }
+        cha_cleanup(cp);
+    }
+
+    for (i = 0; i < nsamp; i++) {
+        if (y_ciir[i] > max_ciir) { max_ciir = y_ciir[i]; peak_ciir = i; }
+        if (y_iir[i]  > max_iir)  { max_iir  = y_iir[i];  peak_iir  = i; }
+    }
+
+    printf("  Impulse peak alignment: ciirfb idx=%d (val=%.3f), iirfb idx=%d (val=%.3f)\n",
+           peak_ciir, max_ciir, peak_iir, max_iir);
+
+    if (abs(peak_ciir - 96) > 1 || max_ciir < 0.5f) {
+        fprintf(stderr, "FAIL: ciirfb impulse peak drift (idx=%d, val=%.3f)\n", peak_ciir, max_ciir);
+        return 1;
+    }
+    if (abs(peak_iir - 60) > 1 || max_iir < 0.5f) {
+        fprintf(stderr, "FAIL: iirfb impulse peak drift (idx=%d, val=%.3f)\n", peak_iir, max_iir);
+        return 1;
+    }
     return 0;
 }
 
@@ -316,6 +400,7 @@ int
 main(void)
 {
     printf("CHAPRO Multi-Module Verification Suite (%s)\n", cha_version());
+    if (test_impulse_delays() != 0) return 1;
     if (test_wdrc() != 0) return 1;
     if (test_afc_reentrancy() != 0) return 1;
     if (test_nfc_and_sha() != 0) return 1;
